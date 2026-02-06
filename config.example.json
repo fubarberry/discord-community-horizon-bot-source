@@ -1,0 +1,9 @@
+{
+    "token": "...",
+    "levelChannels": ["..."],
+    "replayChannels": ["..."],
+    "serverUrl": "https://coconut.sonolus.com/horizon",
+    "leaderboard": "grade-accuracy",
+    "interval": 30000,
+    "timeout": 10000
+}

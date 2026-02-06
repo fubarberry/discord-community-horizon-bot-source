@@ -1,0 +1,47 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { fetchAllLevels, fetchReplays } from './client.js'
+
+if (!existsSync('./state')) {
+    mkdirSync('./state')
+}
+
+let replay: number
+
+if (existsSync('./state/replay.json')) {
+    replay = JSON.parse(readFileSync('./state/replay.json', 'utf8')) as never
+} else {
+    const replays = await fetchReplays()
+    if (!replays) throw new Error('Failed to initialize replays')
+
+    replay = replays.reduce(
+        (id, replay) => Math.max(id, +replay.name.slice(replay.name.lastIndexOf('-') + 1)),
+        0,
+    )
+    writeFileSync('./state/replay.json', JSON.stringify(replay))
+}
+
+if (!existsSync('./state/levels')) {
+    mkdirSync('./state/levels')
+
+    const levels = await fetchAllLevels()
+    if (!levels) throw new Error('Failed to initialize levels')
+
+    for (const { name } of levels) {
+        writeFileSync(`./state/levels/${name}`, '')
+    }
+}
+
+export const state = {
+    get replay() {
+        return replay
+    },
+    set replay(value) {
+        replay = value
+        writeFileSync('./state/replay.json', JSON.stringify(replay))
+    },
+
+    hasLevel: (name: string) => existsSync(`./state/levels/${name}`),
+    addLevel: (name: string) => {
+        writeFileSync(`./state/levels/${name}`, '')
+    },
+}
