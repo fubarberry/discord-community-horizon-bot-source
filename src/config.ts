@@ -8,4 +8,5 @@ export const config = JSON.parse(readFileSync('./config.json', 'utf8')) as {
     leaderboard: string
     interval: number
     timeout: number
+    top?: number
 }

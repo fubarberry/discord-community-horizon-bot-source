@@ -1,4 +1,9 @@
-import { LevelItem, ReplayItem, ServerItemLeaderboardDetails, ServerItemList } from '@sonolus/core'
+import {
+    LevelItem,
+    ReplayItem,
+    ServerItemLeaderboardRecordList,
+    ServerItemList,
+} from '@sonolus/core'
 import { config } from './config.js'
 
 export const fetchLevels = async () => {
@@ -33,14 +38,14 @@ export const fetchReplays = async () => {
 }
 
 export const fetchRecord = async (replay: ReplayItem) => {
-    const details = await sonolusGet<ServerItemLeaderboardDetails>(
-        `/levels/${replay.level.name}/leaderboards/${config.leaderboard}`,
+    const list = await sonolusGet<ServerItemLeaderboardRecordList>(
+        `/levels/${replay.level.name}/leaderboards/${config.leaderboard}/records/list?page=0`,
     )
-    if (!details) return
+    if (!list) return
 
-    return details.topRecords.find(({ name }) =>
-        name.endsWith(replay.name.slice(replay.name.lastIndexOf('-') + 1)),
-    )
+    return list.records
+        .slice(0, config.top ?? 3)
+        .find(({ name }) => name.endsWith(replay.name.slice(replay.name.lastIndexOf('-') + 1)))
 }
 
 const sonolusGet = async <T>(path: string) => {
