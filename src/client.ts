@@ -1,6 +1,7 @@
 import {
     LevelItem,
     ReplayItem,
+    ServerItemDetails,
     ServerItemLeaderboardRecordList,
     ServerItemList,
 } from '@sonolus/core'
@@ -46,6 +47,10 @@ export const fetchRecord = async (replay: ReplayItem) => {
     return list.records
         .slice(0, config.top ?? 3)
         .find(({ name }) => name.endsWith(replay.name.slice(replay.name.lastIndexOf('-') + 1)))
+}
+
+export const fetchLevelDetails = async (name: string) => {
+    return sonolusGet<ServerItemDetails<LevelItem>>(`/levels/${name}`)
 }
 
 const sonolusGet = async <T>(path: string) => {

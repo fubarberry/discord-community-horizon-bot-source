@@ -1,4 +1,4 @@
-import { Client, SendableChannels } from 'discord.js'
+import { Client, MessageCreateOptions, MessagePayload, SendableChannels } from 'discord.js'
 
 export const getChannels = (client: Client<true>, channels: string[]) =>
     channels.map((id) => {
@@ -8,7 +8,10 @@ export const getChannels = (client: Client<true>, channels: string[]) =>
         return channel
     })
 
-export const sendToChannels = async (channels: SendableChannels[], message: string) => {
+export const sendToChannels = async (
+    channels: SendableChannels[],
+    message: string | MessagePayload | MessageCreateOptions,
+) => {
     for (const channel of channels) {
         try {
             await channel.send(message)
