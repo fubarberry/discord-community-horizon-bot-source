@@ -30,12 +30,39 @@ export const updateReplays = async (client: Client<true>) => {
             if (!replay.level.tags.some(({ icon }) => icon === 'heartHollow')) continue
 
             const record = await fetchRecord(replay)
-            if (!record) continue
+            if (!record || !record.player) continue
 
             await sendToChannels(
                 channels,
-                `New ${record.rank} Record: ${config.serverUrl}/replays/${replay.name}`,
+                formatAnnouncement(record as { rank: number; player: string }, replay),
             )
         }
     }
+}
+
+const getRankIcon = (rank: number) => {
+    if (rank === 1) return '🥇'
+    if (rank === 2) return '🥈'
+    if (rank === 3) return '🥉'
+    const emojis = ['🎉', '🥳', '🎊']
+    return emojis[Math.floor(Math.random() * emojis.length)]
+}
+
+const formatAnnouncement = (
+    record: { rank: number; player: string },
+    replay: { name: string; level: { title: string } },
+) => {
+    const rank = record.rank
+    const levelUrl = `${config.serverUrl}/replays/${replay.name}`
+
+    if (rank <= 3) {
+        const levelLink = `[*${replay.level.title}*](${levelUrl})`
+        const icon = getRankIcon(rank)
+        const hashes = rank === 1 ? '#' : '##'
+
+        return `${hashes} ${icon} *${record.player} just placed a __NEW #${rank} RECORD ON__* ${levelLink}`
+    }
+
+    const levelLink = `[${replay.level.title}](${levelUrl})`
+    return `### ${getRankIcon(rank)} ${record.player} just placed a NEW #${rank} RECORD ON ${levelLink}`
 }

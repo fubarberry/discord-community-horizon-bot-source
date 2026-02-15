@@ -2,6 +2,7 @@ import {
     LevelItem,
     ReplayItem,
     ServerItemDetails,
+    ServerItemLeaderboardRecord,
     ServerItemLeaderboardRecordList,
     ServerItemList,
 } from '@sonolus/core'
@@ -44,9 +45,11 @@ export const fetchRecord = async (replay: ReplayItem) => {
     )
     if (!list) return
 
-    return list.records
-        .slice(0, config.top ?? 3)
-        .find(({ name }) => name.endsWith(replay.name.slice(replay.name.lastIndexOf('-') + 1)))
+    const records = list.records.slice(0, config.top ?? 3)
+    const index = records.findIndex(({ name }) => name.endsWith(replay.name.slice(replay.name.lastIndexOf('-') + 1)))
+    if (index === -1) return
+
+    return { ...records[index], rank: index + 1 } as Omit<ServerItemLeaderboardRecord, 'rank'> & { rank: number }
 }
 
 export const fetchLevelDetails = async (name: string) => {
