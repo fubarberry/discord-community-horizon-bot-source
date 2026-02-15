@@ -59,10 +59,11 @@ const formatAnnouncement = (
         const levelLink = `[*${replay.level.title}*](${levelUrl})`
         const icon = getRankIcon(rank)
         const hashes = rank === 1 ? '#' : '##'
+        const newRecordText = rank === 1 ? '__NEW #' + rank + ' RECORD ON__' : 'NEW #' + rank + ' RECORD ON'
 
-        return `${hashes} ${icon} *${record.player} just placed a __NEW #${rank} RECORD ON__* ${levelLink}`
+        return `${hashes} ${icon} *${record.player} just placed a ${newRecordText}* ${levelLink}`
     }
 
     const levelLink = `[${replay.level.title}](${levelUrl})`
-    return `### ${getRankIcon(rank)} ${record.player} just placed a NEW #${rank} RECORD ON ${levelLink}`
+    return `## ${getRankIcon(rank)} ${record.player} just placed a NEW #${rank} RECORD ON ${levelLink}`
 }
