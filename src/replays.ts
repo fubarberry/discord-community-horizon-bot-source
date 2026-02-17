@@ -1,6 +1,7 @@
-import { Client } from 'discord.js'
+import { ReplayData, ReplayItem } from '@sonolus/core'
+import { Client, EmbedBuilder } from 'discord.js'
 import { setTimeout } from 'node:timers/promises'
-import { fetchRecord, fetchReplays } from './client.js'
+import { fetchRecord, fetchReplayData, fetchReplays } from './client.js'
 import { config } from './config.js'
 import { state } from './state.js'
 import { getChannels, sendToChannels } from './utils.js'
@@ -32,38 +33,61 @@ export const updateReplays = async (client: Client<true>) => {
             const record = await fetchRecord(replay)
             if (!record || !record.player) continue
 
+            const replayData = await fetchReplayData(replay)
+            if (!replayData) continue
+
             await sendToChannels(
                 channels,
-                formatAnnouncement(record as { rank: number; player: string }, replay),
+                { embeds: [createAnnouncementEmbed(record as { rank: number; player: string }, replay, replayData)] },
             )
         }
     }
 }
 
-const getRankIcon = (rank: number) => {
-    if (rank === 1) return '🥇'
-    if (rank === 2) return '🥈'
-    if (rank === 3) return '🥉'
-    const emojis = ['🎉', '🥳', '🎊']
-    return emojis[Math.floor(Math.random() * emojis.length)]
-}
-
-const formatAnnouncement = (
+const createAnnouncementEmbed = (
     record: { rank: number; player: string },
-    replay: { name: string; level: { title: string } },
+    replay: ReplayItem,
+    data: ReplayData
 ) => {
     const rank = record.rank
-    const levelUrl = `${config.serverUrl}/replays/${replay.name}`
 
-    if (rank <= 3) {
-        const levelLink = `[*${replay.level.title}*](${levelUrl})`
-        const icon = getRankIcon(rank)
-        const hashes = rank === 1 ? '#' : '##'
-        const newRecordText = rank === 1 ? '__NEW #' + rank + ' RECORD ON__' : 'NEW #' + rank + ' RECORD ON'
+    // Correction: `replay.level` object has `name`. Use that.
+    const properLevelUrl = `${config.serverUrl}/levels/${replay.level.name || replay.name}` // fallback
+    const properLevelLink = `[${replay.level.title} - ${replay.level.artists}](${properLevelUrl})`
 
-        return `${hashes} ${icon} *${record.player} just placed a ${newRecordText}* ${levelLink}`
+    const embed = new EmbedBuilder()
+        .setDescription(
+            `### ${properLevelLink}\n` +
+            `By: ***${record.player}***\n\n` +
+            `${mapGrade(data.result.grade)} ${data.result.arcadeScore} ${data.result.accuracyScore} | ${data.result.perfect} / ${data.result.great} / ${data.result.good} / ${data.result.miss}`
+        )
+
+    if (replay.level.cover.url) {
+        embed.setThumbnail(replay.level.cover.url)
     }
 
-    const levelLink = `[${replay.level.title}](${levelUrl})`
-    return `## ${getRankIcon(rank)} ${record.player} just placed a NEW #${rank} RECORD ON ${levelLink}`
+    if (rank === 1) {
+        embed.setTitle(`🥇 *__NEW #1 RECORD__* 🥇`)
+        embed.setColor(0xde9900)
+    } else if (rank === 2) {
+        embed.setTitle(`🥈 *NEW #2 RECORD* 🥈`)
+        embed.setColor(0xa7a7a7)
+    } else if (rank === 3) {
+        embed.setTitle(`🥉 *NEW #3 RECORD* 🥉`)
+        embed.setColor(0xab5000)
+    } else {
+        const emojis = ['🎉', '🥳', '🎊']
+        const emoji = emojis[Math.floor(Math.random() * emojis.length)]
+        embed.setTitle(`${emoji} NEW #${rank} RECORD ${emoji}`)
+    }
+
+    return embed
+}
+
+const mapGrade = (grade: string) => {
+    switch (grade) {
+        case 'allPerfect': return 'AP'
+        case 'fullCombo': return 'FC'
+        default: return grade.toUpperCase()
+    }
 }

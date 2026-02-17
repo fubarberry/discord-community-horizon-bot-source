@@ -1,5 +1,8 @@
+import { gunzipSync } from 'node:zlib'
 import {
+    LevelData,
     LevelItem,
+    ReplayData,
     ReplayItem,
     ServerItemDetails,
     ServerItemLeaderboardRecord,
@@ -54,6 +57,56 @@ export const fetchRecord = async (replay: ReplayItem) => {
 
 export const fetchLevelDetails = async (name: string) => {
     return sonolusGet<ServerItemDetails<LevelItem>>(`/levels/${name}`)
+}
+
+export const fetchLevelData = async (item: LevelItem) => {
+    if (!item.data.url) return
+
+    try {
+        const response = await fetch(item.data.url, {
+            signal: AbortSignal.timeout(config.timeout),
+        })
+        if (!response.ok) {
+            console.error(`Failed to fetch level data: ${response.status} ${response.statusText} for ${item.data.url}`)
+            return
+        }
+
+        const buffer = await response.arrayBuffer()
+        if (!buffer || buffer.byteLength === 0) {
+            console.error(`Empty response body for level data: ${item.data.url}`)
+            return
+        }
+
+        const decompressed = gunzipSync(Buffer.from(buffer))
+        return JSON.parse(decompressed.toString()) as LevelData
+    } catch (error) {
+        console.error(`Error processing level data for ${item.data.url}:`, error)
+    }
+}
+
+export const fetchReplayData = async (item: ReplayItem) => {
+    if (!item.data.url) return
+
+    try {
+        const response = await fetch(item.data.url, {
+            signal: AbortSignal.timeout(config.timeout),
+        })
+        if (!response.ok) {
+            console.error(`Failed to fetch replay data: ${response.status} ${response.statusText} for ${item.data.url}`)
+            return
+        }
+
+        const buffer = await response.arrayBuffer()
+        if (!buffer || buffer.byteLength === 0) {
+            console.error(`Empty response body for replay data: ${item.data.url}`)
+            return
+        }
+
+        const decompressed = gunzipSync(Buffer.from(buffer))
+        return JSON.parse(decompressed.toString()) as ReplayData
+    } catch (error) {
+        console.error(`Error processing replay data for ${item.data.url}:`, error)
+    }
 }
 
 const sonolusGet = async <T>(path: string) => {

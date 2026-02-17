@@ -1,6 +1,7 @@
+import { LevelData } from '@sonolus/core'
 import { Client, EmbedBuilder } from 'discord.js'
 import { setTimeout } from 'node:timers/promises'
-import { fetchLevelDetails, fetchLevels } from './client.js'
+import { fetchLevelData, fetchLevelDetails, fetchLevels } from './client.js'
 import { config } from './config.js'
 import { state } from './state.js'
 import { localize } from './localize.js'
@@ -15,29 +16,116 @@ export const updateLevels = async (client: Client<true>) => {
         const levels = await fetchLevels()
         if (!levels) continue
 
-        for (const { name, rating, title, artists, author, tags, cover } of levels) {
-            if (state.hasLevel(name)) continue
-            state.addLevel(name)
+        for (const level of levels) {
+            if (state.hasLevel(level.name)) continue
+            state.addLevel(level.name)
 
-            const details = await fetchLevelDetails(name)
-            const tagList = tags
+            const details = await fetchLevelDetails(level.name)
+            const levelData = await fetchLevelData(level)
+
+            const { maxCombo, duration } = calculateStats(levelData)
+
+            const tagList = level.tags
                 .slice(3)
                 .map(({ title }) => localize(title))
                 .join(', ')
 
+            const levelUrl = `${config.serverUrl}/levels/${level.name}`
+            const levelLink = `[${level.rating}] ${level.title} - ${level.artists}` // Formatting as per request: [Rating] Title - Artist
+
             const embed = new EmbedBuilder()
-                .setTitle(`[${rating}] ${title} - ${artists}`)
-                .setURL(`${config.serverUrl}/levels/${name}`)
-                .setAuthor({ name: `By ${author}` })
-                .setDescription(details?.description || null)
-                .setColor(0x0099ff)
+                .setTitle(`🎉 *NEW CHART RELEASE* 🎉`)
+                .setColor(0x00faff)
+                .setDescription(
+                    `### [${levelLink}](${levelUrl})\n` +
+                    `By: ***${level.author}***\n` +
+                    `Length: ${formatDuration(duration)}\n` +
+                    `Max Combo: ${maxCombo}\n\n` +
+                    (details?.description || '')
+                )
                 .addFields({ name: 'Tags', value: tagList })
 
-            if (cover.url) {
-                embed.setThumbnail(cover.url)
+            if (level.cover.url) {
+                embed.setImage(level.cover.url)
             }
 
             await sendToChannels(channels, { embeds: [embed] })
         }
     }
+}
+
+const calculateStats = (data?: LevelData) => {
+    if (!data) return { maxCombo: 0, duration: 0 }
+
+    // Max Combo: Count notes
+    // Note archetypes usually contain 'Note' in their name, excluding 'Ignored'
+    const maxCombo = data.entities.filter(e =>
+        (e.archetype.includes('Note') && !e.archetype.includes('Ignored')) ||
+        e.archetype === 'HoldTick' // Some engines might name it differently, but 'HoldTickNote' is common
+    ).length
+
+    // Duration: Find last entity beat and convert to time
+    // Data[0] is usually beat. 
+    // We need to process #BPM_CHANGE to convert beat to time.
+
+    // Sort entities by beat (assuming data[0].value is beat)
+    // We need to be careful about data structure. data is array of {name, value} or {name, ref}.
+    // Based on test_level_data.ts, data[0] is #BEAT with value.
+
+    // 1. Find last beat
+    let lastBeat = 0
+    for (const e of data.entities) {
+        const beatData = e.data.find(d => d.name === '#BEAT')
+        if (beatData) {
+            const beat = getValue(beatData)
+            if (beat !== undefined && beat > lastBeat) lastBeat = beat
+        }
+    }
+
+    // 2. Calculate time from beats using BPM changes
+    const bpmChanges = data.entities
+        .filter(e => e.archetype === '#BPM_CHANGE' || e.archetype === 'Initialization')
+        .map(e => {
+            const beat = getValue(e.data.find(d => d.name === '#BEAT')) ?? 0
+            const bpm = getValue(e.data.find(d => d.name === '#BPM')) ?? 120
+            return { beat, bpm }
+        })
+        .sort((a, b) => a.beat - b.beat)
+
+    // Verify Initialization exists, if not add default at 0
+    if (bpmChanges.length === 0 || bpmChanges[0]?.beat !== 0) {
+        bpmChanges.unshift({ beat: 0, bpm: 120 })
+    }
+
+    let time = 0
+    let currentBeat = 0
+    // We ensured bpmChanges has at least one element above
+    let currentBpm = bpmChanges[0]!.bpm
+
+    for (const change of bpmChanges) {
+        if (change.beat > currentBeat) {
+            time += (change.beat - currentBeat) * (60 / currentBpm)
+            currentBeat = change.beat
+        }
+        currentBpm = change.bpm
+    }
+
+    if (lastBeat > currentBeat) {
+        time += (lastBeat - currentBeat) * (60 / currentBpm)
+    }
+
+    time += data.bgmOffset || 0
+
+    return { maxCombo, duration: time }
+}
+
+const getValue = (data?: { name: string; value: number } | { name: string; ref: string }) => {
+    if (data && 'value' in data) return data.value
+    return undefined
+}
+
+const formatDuration = (seconds: number) => {
+    const m = Math.floor(seconds / 60)
+    const s = Math.floor(seconds % 60)
+    return `${m}:${s.toString().padStart(2, '0')}~`
 }
