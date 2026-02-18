@@ -1,11 +1,23 @@
 import { LevelData } from '@sonolus/core'
-import { Client, EmbedBuilder } from 'discord.js'
+import { AttachmentBuilder, Client, EmbedBuilder } from 'discord.js'
 import { setTimeout } from 'node:timers/promises'
+import { Jimp } from 'jimp'
 import { fetchLevelData, fetchLevelDetails, fetchLevels } from './client.js'
 import { config } from './config.js'
 import { state } from './state.js'
 import { localize } from './localize.js'
 import { getChannels, sendToChannels } from './utils.js'
+
+const resizeCover = async (url: string) => {
+    try {
+        const image = await Jimp.read(url)
+        image.resize({ w: 200, h: 200 })
+        return await image.getBuffer('image/png')
+    } catch (e) {
+        console.error(`Error resizing image ${url}:`, e)
+        return null
+    }
+}
 
 export const updateLevels = async (client: Client<true>) => {
     const channels = getChannels(client, config.levelChannels)
@@ -33,23 +45,46 @@ export const updateLevels = async (client: Client<true>) => {
             const levelUrl = `${config.serverUrl}/levels/${level.name}`
             const levelLink = `[${level.rating}] ${level.title} - ${level.artists}` // Formatting as per request: [Rating] Title - Artist
 
+            const description = details?.description || ''
+            const showLength = !description.toLowerCase().includes('length')
+            const showCombo = !description.toLowerCase().includes('combo')
+
+            let descriptionText = `### [${levelLink}](${levelUrl})\n` +
+                `By: ***${level.author}***\n`
+
+            if (showLength) {
+                descriptionText += `Length: ${formatDuration(duration)}\n`
+            }
+            if (showCombo) {
+                descriptionText += `Max Combo: ${maxCombo}\n`
+            }
+
+            descriptionText += `\n${description}`
+
             const embed = new EmbedBuilder()
                 .setTitle(`🎉 *NEW CHART RELEASE* 🎉`)
                 .setColor(0x00faff)
-                .setDescription(
-                    `### [${levelLink}](${levelUrl})\n` +
-                    `By: ***${level.author}***\n` +
-                    `Length: ${formatDuration(duration)}\n` +
-                    `Max Combo: ${maxCombo}\n\n` +
-                    (details?.description || '')
-                )
+                .setDescription(descriptionText)
                 .addFields({ name: 'Tags', value: tagList })
 
+            const files: AttachmentBuilder[] = []
             if (level.cover.url) {
-                embed.setImage(level.cover.url)
+                try {
+                    const resizedBuffer = await resizeCover(level.cover.url)
+                    if (resizedBuffer) {
+                        const attachment = new AttachmentBuilder(resizedBuffer, { name: 'cover.png' })
+                        files.push(attachment)
+                        embed.setImage('attachment://cover.png')
+                    } else {
+                        embed.setImage(level.cover.url)
+                    }
+                } catch (e) {
+                    console.error('Failed to resize image, falling back to original url', e)
+                    embed.setImage(level.cover.url)
+                }
             }
 
-            await sendToChannels(channels, { embeds: [embed] })
+            await sendToChannels(channels, { embeds: [embed], files })
         }
     }
 }

@@ -51,9 +51,9 @@ const createAnnouncementEmbed = (
 ) => {
     const rank = record.rank
 
-    // Correction: `replay.level` object has `name`. Use that.
-    const properLevelUrl = `${config.serverUrl}/levels/${replay.level.name || replay.name}` // fallback
-    const properLevelLink = `[${replay.level.title} - ${replay.level.artists}](${properLevelUrl})`
+    // Correction: Link to the replay, not the level.
+    const properReplayUrl = `${config.serverUrl}/replays/${replay.name}`
+    const properLevelLink = `[[${replay.level.rating}] ${replay.level.title} - ${replay.level.artists}](${properReplayUrl})`
 
     const embed = new EmbedBuilder()
         .setDescription(
