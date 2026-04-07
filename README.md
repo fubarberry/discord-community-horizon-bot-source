@@ -6,6 +6,7 @@ A Discord bot designed to share high scores and new level notifications from the
 
 -   **New Level Notifications**: Automatically posts when a new level is uploaded to the server.
 -   **High Score Notifications**: Automatically posts when a new high score (top 3 by default, configurable) is achieved on any level.
+-   **Contest Leaderboards**: Includes the `/challenge-replays <level-id>` slash command for server moderators to manually pull and rank the top individual performances on a specific level.
 -   **State Tracking**: Remembers the last checked level and replay to avoid duplicate posts.
 
 ## Prerequisites
@@ -46,7 +47,8 @@ A Discord bot designed to share high scores and new level notifications from the
 2.  Create a **New Application**.
 3.  Under **Bot**, generate a **Token** and paste it into `config.json`.
 4.  Invite the bot to your server using the **OAuth2** or **Installation** tab.
-    *   **Required Permissions**: `Send Messages`, `View Channels`, `Embed Links`.
+    *   **Required Scopes**: Ensure `bot` and `applications.commands` are checked so the bot can register slash commands.
+    *   **Required Permissions**: `Send Messages`, `View Channels`, `Embed Links`, and `Use Slash Commands`.
 
 ## Running the Bot
 
