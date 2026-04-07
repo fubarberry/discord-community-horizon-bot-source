@@ -1,20 +1,20 @@
 import { LevelData } from '@sonolus/core'
 import { AttachmentBuilder, Client, EmbedBuilder } from 'discord.js'
 import { setTimeout } from 'node:timers/promises'
-import { Jimp } from 'jimp'
 import { fetchLevelData, fetchLevelDetails, fetchLevels } from './client.js'
 import { config } from './config.js'
 import { state } from './state.js'
 import { localize } from './localize.js'
 import { getChannels, sendToChannels } from './utils.js'
 
-const resizeCover = async (url: string) => {
+const prepareCover = async (url: string) => {
     try {
-        const image = await Jimp.read(url)
-        image.resize({ w: 200, h: 200 })
-        return await image.getBuffer('image/png')
+        const response = await fetch(url)
+        if (!response.ok) return null
+        const arrayBuffer = await response.arrayBuffer()
+        return Buffer.from(arrayBuffer)
     } catch (e) {
-        console.error(`Error resizing image ${url}:`, e)
+        console.error(`Error fetching image ${url}:`, e)
         return null
     }
 }
@@ -39,7 +39,7 @@ export const updateLevels = async (client: Client<true>) => {
 
             const tagList = level.tags
                 .slice(3)
-                .map(({ title }) => localize(title))
+                .map(({ title }) => localize(title ?? ''))
                 .join(', ')
 
             const levelUrl = `${config.serverUrl}/levels/${level.name}`
@@ -70,16 +70,16 @@ export const updateLevels = async (client: Client<true>) => {
             const files: AttachmentBuilder[] = []
             if (level.cover.url) {
                 try {
-                    const resizedBuffer = await resizeCover(level.cover.url)
-                    if (resizedBuffer) {
-                        const attachment = new AttachmentBuilder(resizedBuffer, { name: 'cover.png' })
+                    const imageBuffer = await prepareCover(level.cover.url)
+                    if (imageBuffer) {
+                        const attachment = new AttachmentBuilder(imageBuffer, { name: 'cover.png' })
                         files.push(attachment)
                         embed.setImage('attachment://cover.png')
                     } else {
                         embed.setImage(level.cover.url)
                     }
                 } catch (e) {
-                    console.error('Failed to resize image, falling back to original url', e)
+                    console.error('Failed to fetch image buffer, falling back to original url', e)
                     embed.setImage(level.cover.url)
                 }
             }

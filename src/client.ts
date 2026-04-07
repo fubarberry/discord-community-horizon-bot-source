@@ -42,6 +42,26 @@ export const fetchReplays = async () => {
     return list.items
 }
 
+export const fetchAllReplaysForLevel = async (levelName: string) => {
+    const items: ReplayItem[] = []
+
+    let page = 0
+    let pageCount = 1
+
+    while (page < pageCount) {
+        const list = await sonolusGet<ServerItemList<ReplayItem> & { pageCount: number }>(
+            `/replays/list?page=${page}&keywords=${encodeURIComponent(levelName)}`
+        )
+        if (!list) break
+
+        items.push(...list.items)
+        pageCount = list.pageCount ?? 1
+        page++
+    }
+
+    return items
+}
+
 export const fetchRecord = async (replay: ReplayItem) => {
     const list = await sonolusGet<ServerItemLeaderboardRecordList>(
         `/levels/${replay.level.name}/leaderboards/${config.leaderboard}/records/list?page=0`,

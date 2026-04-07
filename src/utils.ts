@@ -20,3 +20,11 @@ export const sendToChannels = async (
         }
     }
 }
+
+export const mapGrade = (grade: string) => {
+    switch (grade) {
+        case 'allPerfect': return 'AP'
+        case 'fullCombo': return 'FC'
+        default: return 'Pass'
+    }
+}

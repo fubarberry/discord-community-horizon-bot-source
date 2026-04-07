@@ -4,7 +4,7 @@ import { setTimeout } from 'node:timers/promises'
 import { fetchRecord, fetchReplayData, fetchReplays } from './client.js'
 import { config } from './config.js'
 import { state } from './state.js'
-import { getChannels, sendToChannels } from './utils.js'
+import { getChannels, sendToChannels, mapGrade } from './utils.js'
 
 export const updateReplays = async (client: Client<true>) => {
     const channels = getChannels(client, config.replayChannels)
@@ -77,17 +77,9 @@ const createAnnouncementEmbed = (
         embed.setColor(0xab5000)
     } else {
         const emojis = ['🎉', '🥳', '🎊']
-        const emoji = emojis[Math.floor(Math.random() * emojis.length)]
+        const emoji = emojis[Math.floor(Math.random() * emojis.length)] ?? '🎉'
         embed.setTitle(`${emoji} NEW #${rank} RECORD ${emoji}`)
     }
 
     return embed
-}
-
-const mapGrade = (grade: string) => {
-    switch (grade) {
-        case 'allPerfect': return 'AP'
-        case 'fullCombo': return 'FC'
-        default: return grade.toUpperCase()
-    }
 }

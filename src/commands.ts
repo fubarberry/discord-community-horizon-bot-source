@@ -1,0 +1,163 @@
+import { Client, ChatInputCommandInteraction, EmbedBuilder, Events, REST, Routes, SlashCommandBuilder } from 'discord.js'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { config } from './config.js'
+import { fetchAllReplaysForLevel, fetchLevelDetails, fetchReplayData } from './client.js'
+import { mapGrade } from './utils.js'
+import { ReplayItem, ReplayData } from '@sonolus/core'
+
+export const commands = [
+    new SlashCommandBuilder()
+        .setName('challenge-replays')
+        .setDescription('Get a list of replays for a challenge level')
+        .addStringOption(option =>
+            option.setName('level-id')
+                .setDescription('The ID of the level')
+                .setRequired(true)
+        )
+]
+
+export const registerCommands = async (client: Client<true>) => {
+    const rest = new REST().setToken(config.token)
+    try {
+        console.log('Started refreshing application (/) commands.')
+
+        await rest.put(
+            Routes.applicationCommands(client.user.id),
+            { body: commands }
+        )
+
+        console.log('Successfully reloaded application (/) commands.')
+    } catch (error) {
+        console.error('Failed to register commands:', error)
+    }
+}
+
+export const setupInteractionHandler = (client: Client<true>) => {
+    // eslint-disable-next-line @typescript-eslint/no-misused-promises
+    client.on(Events.InteractionCreate, async (interaction) => {
+        if (!interaction.isChatInputCommand()) return
+
+        if (interaction.commandName === 'challenge-replays') {
+            await handleChallengeReplays(interaction)
+        }
+    })
+}
+
+const handleChallengeReplays = async (interaction: ChatInputCommandInteraction) => {
+    await interaction.deferReply()
+
+    const levelId = interaction.options.getString('level-id', true)
+    
+    // Find the level folder/file matching the level ID
+    let levelName = ''
+    try {
+        const levels = readdirSync(join('state', 'levels'))
+        const suffix = `-${levelId}`
+        const match = levels.find(name => name.endsWith(suffix))
+        
+        if (match) {
+            levelName = match
+        } else {
+            return await interaction.editReply(`Could not find a level matching ID "${levelId}".`)
+        }
+    } catch (error) {
+        console.error(error)
+        return await interaction.editReply('An error occurred while accessing level data.')
+    }
+
+    try {
+        const allReplays = await fetchAllReplaysForLevel(levelName)
+        const replays = allReplays.filter(r => r.level.name === levelName && !r.subtitle.startsWith('F '))
+        
+        if (!replays || replays.length === 0) {
+            return await interaction.editReply(`No successful replays found for level **${levelName}**.`)
+        }
+
+        // Fetch data in batches to avoid overwhelming the server
+        type ProcessedReplay = {
+            replay: ReplayItem
+            data: ReplayData
+            user: string
+        }
+
+        const processed: ProcessedReplay[] = []
+        const batchSize = 10
+
+        for (let i = 0; i < replays.length; i += batchSize) {
+            const chunk = replays.slice(i, i + batchSize)
+            const results = await Promise.all(chunk.map(async (replay) => {
+                const data = await fetchReplayData(replay)
+                if (!data) return null
+                
+                // For Sonolus replays, author is the username string
+                const user = replay.author ?? 'Unknown'
+                
+                return { replay, data, user }
+            }))
+
+            for (const res of results) {
+                if (res) processed.push(res)
+            }
+        }
+
+        // Group by user and find the best replay per user
+        // Criteria: min missed notes -> min good notes -> min great notes
+        const bestPerUser = new Map<string, ProcessedReplay>()
+
+        for (const item of processed) {
+            const currentBest = bestPerUser.get(item.user)
+            if (!currentBest) {
+                bestPerUser.set(item.user, item)
+            } else {
+                const isBetter = compareReplays(item.data, currentBest.data) < 0
+                if (isBetter) {
+                    bestPerUser.set(item.user, item)
+                }
+            }
+        }
+
+        const sortedBest = Array.from(bestPerUser.values()).sort((a, b) => compareReplays(a.data, b.data))
+
+        // Cutdown if results > 20
+        const totalUsers = sortedBest.length
+        const displayLimit = 20
+        const displayed = sortedBest.slice(0, displayLimit)
+
+        // Build the result string
+        let content = ''
+        displayed.forEach((item, idx) => {
+            const result = item.data.result
+            const grade = mapGrade(result.grade)
+            content += `${idx + 1}. ${item.user} | ${grade} | ${result.perfect} / ${result.great} / ${result.good} / ${result.miss}\n`
+        })
+
+        if (totalUsers > displayLimit) {
+            content += `\n*Showing top ${displayLimit} out of ${totalUsers} total replays. Replays have been truncated.*`
+        }
+
+        const levelDetails = await fetchLevelDetails(levelName)
+        let displayTitle = `Highscores for ${levelName}`
+        if (levelDetails?.item) {
+            const item = levelDetails.item
+            displayTitle = `Highscores for [${item.rating}] ${item.title} - ${item.artists}`
+        }
+
+        const embed = new EmbedBuilder()
+            .setTitle(displayTitle)
+            .setDescription(content || 'No valid replay data could be computed.')
+            .setColor(0x0099ff)
+
+        await interaction.editReply({ embeds: [embed] })
+    } catch (error) {
+        console.error(error)
+        await interaction.editReply('An error occurred while computing replays.')
+    }
+}
+
+// Returns < 0 if a is better, > 0 if b is better, 0 if equal
+const compareReplays = (a: ReplayData, b: ReplayData): number => {
+    if (a.result.miss !== b.result.miss) return a.result.miss - b.result.miss
+    if (a.result.good !== b.result.good) return a.result.good - b.result.good
+    return a.result.great - b.result.great
+}
