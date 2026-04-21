@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 export const config = JSON.parse(readFileSync('./config.json', 'utf8')) as {
     token: string
     levelChannels: string[]
+    reviewChannels: string[]
     replayChannels: string[]
     serverUrl: string
     leaderboard: string

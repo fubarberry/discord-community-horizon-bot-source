@@ -1,7 +1,7 @@
 import { LevelData } from '@sonolus/core'
 import { AttachmentBuilder, Client, EmbedBuilder } from 'discord.js'
 import { setTimeout } from 'node:timers/promises'
-import { fetchLevelData, fetchLevelDetails, fetchLevels } from './client.js'
+import { fetchLevelData, fetchLevelDetails, fetchLevels, fetchAllReviewLevels } from './client.js'
 import { config } from './config.js'
 import { state } from './state.js'
 import { localize } from './localize.js'
@@ -64,6 +64,84 @@ export const updateLevels = async (client: Client<true>) => {
             const embed = new EmbedBuilder()
                 .setTitle(`🎉 *NEW CHART RELEASE* 🎉`)
                 .setColor(0x00faff)
+                .setDescription(descriptionText)
+                .addFields({ name: 'Tags', value: tagList })
+
+            const files: AttachmentBuilder[] = []
+            if (level.cover.url) {
+                try {
+                    const imageBuffer = await prepareCover(level.cover.url)
+                    if (imageBuffer) {
+                        const attachment = new AttachmentBuilder(imageBuffer, { name: 'cover.png' })
+                        files.push(attachment)
+                        embed.setImage('attachment://cover.png')
+                    } else {
+                        embed.setImage(level.cover.url)
+                    }
+                } catch (e) {
+                    console.error('Failed to fetch image buffer, falling back to original url', e)
+                    embed.setImage(level.cover.url)
+                }
+            }
+
+            await sendToChannels(channels, { embeds: [embed], files })
+        }
+    }
+}
+
+export const updateReviewLevels = async (client: Client<true>) => {
+    const channels = getChannels(client, config.reviewChannels)
+
+    while (true) {
+        await setTimeout(config.interval)
+
+        const levels = await fetchAllReviewLevels()
+        if (!levels) continue
+
+        // Sync state: remove review levels that are no longer in reviewing queue
+        const currentLevelNames = new Set(levels.map(l => l.name))
+        for (const trackedName of state.getReviewLevels()) {
+            if (!currentLevelNames.has(trackedName)) {
+                state.removeReviewLevel(trackedName)
+            }
+        }
+
+        for (const level of levels) {
+            if (state.hasReviewLevel(level.name)) continue
+            state.addReviewLevel(level.name)
+
+            const details = await fetchLevelDetails(level.name)
+            const levelData = await fetchLevelData(level)
+
+            const { maxCombo, duration } = calculateStats(levelData)
+
+            const tagList = level.tags
+                .slice(3)
+                .map(({ title }) => localize(title ?? ''))
+                .join(', ')
+
+            const levelUrl = `${config.serverUrl}/levels/${level.name}`
+            const levelLink = `[${level.rating}] ${level.title} - ${level.artists}` // Formatting as per request: [Rating] Title - Artist
+
+            const description = details?.description || ''
+            const showLength = !description.toLowerCase().includes('length')
+            const showCombo = !description.toLowerCase().includes('combo')
+
+            let descriptionText = `### [${levelLink}](${levelUrl})\n` +
+                `By: ***${level.author}***\n`
+
+            if (showLength) {
+                descriptionText += `Length: ${formatDuration(duration)}\n`
+            }
+            if (showCombo) {
+                descriptionText += `Max Combo: ${maxCombo}\n`
+            }
+
+            descriptionText += `\n${description}`
+
+            const embed = new EmbedBuilder()
+                .setTitle(`🔍 *NEW CHART IN REVIEW* 🔍`)
+                .setColor(0xffaa00)
                 .setDescription(descriptionText)
                 .addFields({ name: 'Tags', value: tagList })
 

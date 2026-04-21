@@ -35,6 +35,23 @@ export const fetchAllLevels = async () => {
     return items
 }
 
+export const fetchAllReviewLevels = async () => {
+    const items: LevelItem[] = []
+
+    let cursor: string | undefined
+    do {
+        const list = await sonolusGet<ServerItemList<LevelItem>>(
+            '/levels/list?type=filter&status=reviewing' + (cursor ? `&cursor=${cursor}` : ''),
+        )
+        if (!list) return
+
+        items.push(...list.items)
+        cursor = list.cursor
+    } while (cursor)
+
+    return items
+}
+
 export const fetchReplays = async () => {
     const list = await sonolusGet<ServerItemList<ReplayItem>>('/replays/list')
     if (!list) return

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs'
 import { fetchAllLevels, fetchReplays } from './client.js'
 
 if (!existsSync('./state')) {
@@ -31,6 +31,10 @@ if (!existsSync('./state/levels')) {
     }
 }
 
+if (!existsSync('./state/review_levels')) {
+    mkdirSync('./state/review_levels')
+}
+
 export const state = {
     get replay() {
         return replay
@@ -43,5 +47,19 @@ export const state = {
     hasLevel: (name: string) => existsSync(`./state/levels/${name}`),
     addLevel: (name: string) => {
         writeFileSync(`./state/levels/${name}`, '')
+    },
+
+    getReviewLevels: () => {
+        if (!existsSync('./state/review_levels')) return []
+        return readdirSync('./state/review_levels')
+    },
+    hasReviewLevel: (name: string) => existsSync(`./state/review_levels/${name}`),
+    addReviewLevel: (name: string) => {
+        writeFileSync(`./state/review_levels/${name}`, '')
+    },
+    removeReviewLevel: (name: string) => {
+        if (existsSync(`./state/review_levels/${name}`)) {
+            unlinkSync(`./state/review_levels/${name}`)
+        }
     },
 }

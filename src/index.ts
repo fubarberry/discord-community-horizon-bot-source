@@ -1,6 +1,6 @@
 import { Client, Events, GatewayIntentBits } from 'discord.js'
 import { config } from './config.js'
-import { updateLevels } from './levels.js'
+import { updateLevels, updateReviewLevels } from './levels.js'
 import { updateReplays } from './replays.js'
 import { registerCommands, setupInteractionHandler } from './commands.js'
 
@@ -13,6 +13,7 @@ client.once(Events.ClientReady, (client) => {
     setupInteractionHandler(client)
 
     void updateLevels(client)
+    void updateReviewLevels(client)
     void updateReplays(client)
 })
 
