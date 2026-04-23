@@ -53,9 +53,13 @@ export const state = {
         if (!existsSync('./state/review_levels')) return []
         return readdirSync('./state/review_levels')
     },
-    hasReviewLevel: (name: string) => existsSync(`./state/review_levels/${name}`),
-    addReviewLevel: (name: string) => {
-        writeFileSync(`./state/review_levels/${name}`, '')
+    hasReviewLevel: (name: string, hash: string) => {
+        const path = `./state/review_levels/${name}`
+        if (!existsSync(path)) return false
+        return readFileSync(path, 'utf8') === hash
+    },
+    addReviewLevel: (name: string, hash: string) => {
+        writeFileSync(`./state/review_levels/${name}`, hash)
     },
     removeReviewLevel: (name: string) => {
         if (existsSync(`./state/review_levels/${name}`)) {

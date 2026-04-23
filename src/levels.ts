@@ -107,8 +107,8 @@ export const updateReviewLevels = async (client: Client<true>) => {
         }
 
         for (const level of levels) {
-            if (state.hasReviewLevel(level.name)) continue
-            state.addReviewLevel(level.name)
+            if (state.hasReviewLevel(level.name, level.data.hash ?? '')) continue
+            state.addReviewLevel(level.name, level.data.hash ?? '')
 
             const details = await fetchLevelDetails(level.name)
             const levelData = await fetchLevelData(level)
