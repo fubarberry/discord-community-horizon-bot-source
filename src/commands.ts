@@ -5,6 +5,8 @@ import { config } from './config.js'
 import { fetchAllReplaysForLevel, fetchLevelDetails, fetchReplayData } from './client.js'
 import { mapGrade } from './utils.js'
 import { ReplayItem, ReplayData } from '@sonolus/core'
+import { metadataCommand } from './metadataCommand.js'
+import { linkCommand } from './linkCommand.js'
 
 export const commands = [
     new SlashCommandBuilder()
@@ -14,7 +16,9 @@ export const commands = [
             option.setName('level-id')
                 .setDescription('The ID of the level')
                 .setRequired(true)
-        )
+        ),
+    metadataCommand.data,
+    linkCommand.data,
 ]
 
 export const registerCommands = async (client: Client<true>) => {
@@ -40,6 +44,10 @@ export const setupInteractionHandler = (client: Client<true>) => {
 
         if (interaction.commandName === 'challenge-replays') {
             await handleChallengeReplays(interaction)
+        } else if (interaction.commandName === 'metadata') {
+            await metadataCommand.execute(interaction)
+        } else if (interaction.commandName === 'link') {
+            await linkCommand.execute(interaction)
         }
     })
 }

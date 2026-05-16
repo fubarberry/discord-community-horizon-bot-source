@@ -10,4 +10,5 @@ export const config = JSON.parse(readFileSync('./config.json', 'utf8')) as {
     interval: number
     timeout: number
     top?: number
+    ffprobe?: string
 }

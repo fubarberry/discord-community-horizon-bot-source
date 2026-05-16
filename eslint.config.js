@@ -4,7 +4,7 @@ import tsEslint from 'typescript-eslint'
 
 export default tsEslint.config(
     {
-        ignores: ['**/*.*', '!src/**/*.*'],
+        ignores: ['**/*.*', '!src/**/*.ts'],
     },
 
     eslint.configs.recommended,

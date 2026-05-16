@@ -5,7 +5,7 @@ import { fetchLevelData, fetchLevelDetails, fetchLevels, fetchAllReviewLevels } 
 import { config } from './config.js'
 import { state } from './state.js'
 import { localize } from './localize.js'
-import { getChannels, sendToChannels } from './utils.js'
+import { getChannels, getForumChannels, getForumThread, sendToChannels, findDiscordUserBySonolusName } from './utils.js'
 
 const prepareCover = async (url: string) => {
     try {
@@ -90,7 +90,7 @@ export const updateLevels = async (client: Client<true>) => {
 }
 
 export const updateReviewLevels = async (client: Client<true>) => {
-    const channels = getChannels(client, config.reviewChannels)
+    const channels = await getForumChannels(client, config.reviewChannels)
 
     while (true) {
         await setTimeout(config.interval)
@@ -107,8 +107,11 @@ export const updateReviewLevels = async (client: Client<true>) => {
         }
 
         for (const level of levels) {
-            if (state.hasReviewLevel(level.name, level.data.hash ?? '')) continue
-            state.addReviewLevel(level.name, level.data.hash ?? '')
+            const hash = level.data.hash ?? ''
+            const currentState = state.getReviewLevelState(level.name)
+            const isNew = !currentState.hash
+            
+            if (state.hasReviewLevel(level.name, hash)) continue
 
             const details = await fetchLevelDetails(level.name)
             const levelData = await fetchLevelData(level)
@@ -140,8 +143,8 @@ export const updateReviewLevels = async (client: Client<true>) => {
             descriptionText += `\n${description}`
 
             const embed = new EmbedBuilder()
-                .setTitle(`🔍 *NEW CHART IN REVIEW* 🔍`)
-                .setColor(0xffaa00)
+                .setTitle(isNew ? `🔍 *NEW CHART IN REVIEW* 🔍` : `🔄 *CHART UPDATED* 🔄`)
+                .setColor(isNew ? 0xffaa00 : 0x00ffaa)
                 .setDescription(descriptionText)
                 .addFields({ name: 'Tags', value: tagList })
 
@@ -162,7 +165,49 @@ export const updateReviewLevels = async (client: Client<true>) => {
                 }
             }
 
-            await sendToChannels(channels, { embeds: [embed], files })
+            for (const channel of channels) {
+                try {
+                    let discordId = state.getUserLink(level.author) ?? state.getUserLink(level.author.split('#')[0] ?? level.author)
+                    if (!discordId) {
+                        discordId = await findDiscordUserBySonolusName(channel.guild, level.author)
+                        if (discordId) {
+                            // Auto-link for future
+                            state.setUserLink(level.author.split('#')[0] ?? level.author, discordId)
+                        }
+                    }
+
+                    let messageContent = ''
+                    if (discordId) {
+                        messageContent = `Level by <@${discordId}>`
+                    } else {
+                        messageContent = `*Unlinked User: Please use \`/link\` to link your Discord account to your Sonolus username (${level.author}) to be notified!*`
+                    }
+
+                    const threadId = currentState.threads[channel.id]
+                    if (threadId) {
+                        const thread = await getForumThread(channel, threadId)
+                        if (thread) {
+                            if (thread.archived) {
+                                await thread.send({ content: 'Level updated.' })
+                            }
+                            await thread.send({ content: messageContent, embeds: [embed], files })
+                            continue
+                        }
+                    }
+
+                    const threadName = `${level.title} - ${level.artists}`.slice(0, 100)
+                    const thread = await channel.threads.create({
+                        name: threadName,
+                        message: { content: messageContent, embeds: [embed], files }
+                    })
+                    currentState.threads[channel.id] = thread.id
+                } catch (e) {
+                    console.error('Failed to post to review forum thread:', e)
+                }
+            }
+
+            currentState.hash = hash
+            state.setReviewLevelState(level.name, currentState)
         }
     }
 }

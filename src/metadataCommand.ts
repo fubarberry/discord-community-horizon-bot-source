@@ -1,0 +1,282 @@
+import { LevelData, Srl, UseItem } from '@sonolus/core'
+import {
+    CommandInteraction,
+    InteractionCallbackResponse,
+    SendableChannels,
+    SlashCommandBuilder,
+} from 'discord.js'
+import { readdirSync } from 'node:fs'
+import path from 'node:path'
+import { webcrypto } from 'node:crypto'
+import { rm, writeFile, mkdir } from 'node:fs/promises'
+import { unzip } from 'node:zlib'
+import { config } from './config.js'
+import { execute, fetchBytes } from './utils.js'
+import { fetchLevelDetails } from './client.js'
+
+export const metadataCommand = {
+    data: new SlashCommandBuilder()
+        .setName('metadata')
+        .setDescription('Check level metadata')
+        .addIntegerOption((option) =>
+            option
+                .setName('id')
+                .setDescription('Level id')
+                .setRequired(true)
+                .setMinValue(1)
+        ),
+
+    async execute(interaction: CommandInteraction) {
+        if (!interaction.isChatInputCommand()) return
+        if (!interaction.channel?.isSendable()) return
+
+        const id = interaction.options.getInteger('id', true)
+        
+        let name = ''
+        try {
+            const levels = readdirSync(path.join('state', 'levels'))
+            const suffix = `-${id}`
+            const match = levels.find(n => n.endsWith(suffix))
+            
+            if (match) {
+                name = match
+            } else {
+                await interaction.reply({ content: `Could not find a level matching ID "${id}".`, ephemeral: true })
+                return
+            }
+        } catch (error) {
+            console.error(error)
+            await interaction.reply({ content: 'An error occurred while accessing level data.', ephemeral: true })
+            return
+        }
+
+        const details = await fetchLevelDetails(name)
+        if (!details) {
+            await interaction.reply({ content: `Fetching ${name} failed`, ephemeral: true })
+            return
+        }
+
+        const { item } = details
+
+        const response = await interaction.reply({
+            content: [
+                `${item.title} - ${item.artists}`,
+                `${config.serverUrl}/levels/${name}`,
+                '',
+                getUseItemText(item.useSkin, 'Skin', 'skins'),
+                getUseItemText(item.useBackground, 'Background', 'backgrounds'),
+                getUseItemText(item.useEffect, 'Effect', 'effects'),
+                getUseItemText(item.useParticle, 'Particle', 'particles'),
+                '',
+                getResourceText('Cover', item.cover),
+                getResourceText('BGM', item.bgm),
+                getResourceText('Preview', item.preview),
+                getResourceText('Data', item.data),
+            ].join('\n'),
+            withResponse: true,
+        })
+
+        void processResource(interaction.channel, response, 'Processing cover...', () =>
+            processCover(item.cover),
+        )
+        void processResource(interaction.channel, response, 'Processing bgm...', () =>
+            processBgm(item.bgm),
+        )
+        void processResource(interaction.channel, response, 'Processing preview...', () =>
+            processPreview(item.preview),
+        )
+        void processResource(interaction.channel, response, 'Processing data...', () =>
+            processData(item.data),
+        )
+    },
+}
+
+const getUseItemText = (
+    useItem: UseItem<{ name: string; title: string }>,
+    title: string,
+    type: string,
+) => {
+    if (useItem.useDefault) return `${title}: None`
+
+    return `${title}: [${useItem.item.title}](<${config.serverUrl}/${type}/${useItem.item.name}>)`
+}
+
+const getResourceText = (title: string, srl: Srl | undefined) => {
+    if (!srl?.url) return `${title}: None`
+
+    return `${title}: [${srl.hash ?? 'Unknown'}](<${srl.url ?? ''}>)`
+}
+
+const processResource = async (
+    channel: SendableChannels,
+    response: InteractionCallbackResponse,
+    initialContent: string,
+    processor: () => Promise<string>,
+) => {
+    const messageReference = response.resource?.message?.id
+
+    const message = await channel.send({
+        content: initialContent,
+        reply: messageReference ? { messageReference } : undefined,
+        flags: 'SuppressEmbeds',
+    })
+
+    let content: string
+    try {
+        content = await processor()
+    } catch (error) {
+        content = error instanceof Error ? error.message : String(error)
+    }
+
+    await message.edit(content)
+}
+
+const processCover = async (cover: Srl) => {
+    if (!cover.url) return 'No cover'
+
+    const [path, , size] = await downloadResource(cover.url)
+
+    const meta = await probe(path)
+
+    await rm(path).catch(console.error)
+
+    return [`Cover: ${cover.hash ?? 'Unknown'}`, `Size: ${size}`, ...meta].join('\n')
+}
+
+const processBgm = async (bgm: Srl) => {
+    if (!bgm.url) return 'No bgm'
+
+    const [path, , size] = await downloadResource(bgm.url)
+
+    const meta = await probe(path)
+
+    await rm(path).catch(console.error)
+
+    return [`Bgm: ${bgm.hash ?? 'Unknown'}`, `Size: ${size}`, ...meta].join('\n')
+}
+
+const processPreview = async (preview: Srl | undefined) => {
+    if (!preview?.url) return 'No preview'
+
+    const [path, , size] = await downloadResource(preview.url)
+
+    const meta = await probe(path)
+
+    await rm(path).catch(console.error)
+
+    return [`Preview: ${preview.hash ?? 'Unknown'}`, `Size: ${size}`, ...meta].join('\n')
+}
+
+const processData = async (data: Srl) => {
+    if (!data.url) return 'No data'
+
+    const [path, bytes, size] = await downloadResource(data.url)
+
+    let meta: string[]
+    try {
+        const buffer = await new Promise<Buffer>((resolve, reject) => {
+            unzip(bytes, (error, buffer) => {
+                if (error) {
+                    reject(error)
+                    return
+                }
+
+                resolve(buffer)
+            })
+        })
+        const levelData = JSON.parse(buffer.toString('utf-8')) as LevelData
+
+        const initialization = levelData.entities[0]
+        if (initialization?.archetype !== 'Initialization')
+            throw new Error('Invalid level: Initialization not found')
+
+        meta = [
+            `Offset: ${levelData.bgmOffset}`,
+            `BPM: ${levelData.entities
+                .filter((entity) => entity.archetype === '#BPM_CHANGE')
+                .map(
+                    (entity) =>
+                        (
+                            entity.data.find((data) => data.name === '#BPM') as
+                                | { value: number }
+                                | undefined
+                        )?.value,
+                )
+                .join(' ')}`,
+        ]
+    } catch (error) {
+        meta = [error instanceof Error ? error.message : String(error)]
+    }
+
+    await rm(path).catch(console.error)
+
+    return [`Data: ${data.hash ?? 'Unknown'}`, `Size: ${size}`, ...meta].join('\n')
+}
+
+const downloadResource = async (url: string) => {
+    const bytes = await fetchBytes(url)
+    if (!bytes) throw new Error(`Fetching ${url} failed`)
+
+    let size = bytes.length
+    let unit = 'B'
+    if (size >= 1000) {
+        size /= 1024
+        unit = 'KB'
+    }
+    if (size >= 1000) {
+        size /= 1024
+        unit = 'MB'
+    }
+
+    await mkdir('./tmp', { recursive: true })
+    const path = `./tmp/${webcrypto.randomUUID()}`
+
+    await writeFile(path, bytes)
+
+    return [path, bytes, `${Math.ceil(size * 100) / 100} ${unit}`] as const
+}
+
+const probe = async (path: string) => {
+    const ffprobe = config.ffprobe ?? 'ffprobe'
+    const { success, data } = await execute([
+        ffprobe,
+        '-v',
+        'quiet',
+        '-print_format',
+        'json',
+        '-show_format',
+        '-show_streams',
+        path,
+    ])
+    if (!success) return [data]
+
+    const { format, streams } = JSON.parse(data) as {
+        format?: {
+            format_name: string
+            duration?: string
+        }
+        streams?: {
+            codec_type: string
+            codec_name: string
+            bit_rate?: string
+            width?: number
+            height?: number
+        }[]
+    }
+    if (!format) return ['Not media file']
+
+    return [
+        join('File:', format.format_name, format.duration),
+        ...(streams ?? []).map((stream, i) =>
+            join(
+                `Stream #${i + 1}:`,
+                stream.codec_type,
+                stream.codec_name,
+                stream.bit_rate,
+                stream.width && stream.height ? `${stream.width}x${stream.height}` : undefined,
+            ),
+        ),
+    ]
+}
+
+const join = (...terms: (string | undefined)[]) => terms.filter((term) => !!term).join(' ')

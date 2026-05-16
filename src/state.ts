@@ -1,6 +1,18 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs'
 import { fetchAllLevels, fetchReplays } from './client.js'
 
+let users: Record<string, string> = {}
+if (existsSync('./state/users.json')) {
+    try {
+        users = JSON.parse(readFileSync('./state/users.json', 'utf8')) as Record<string, string>
+    } catch {
+        users = {}
+    }
+} else {
+    writeFileSync('./state/users.json', JSON.stringify(users))
+}
+
+
 if (!existsSync('./state')) {
     mkdirSync('./state')
 }
@@ -53,17 +65,41 @@ export const state = {
         if (!existsSync('./state/review_levels')) return []
         return readdirSync('./state/review_levels')
     },
-    hasReviewLevel: (name: string, hash: string) => {
+    getReviewLevelState: (name: string): { hash: string; threads: Record<string, string> } => {
         const path = `./state/review_levels/${name}`
-        if (!existsSync(path)) return false
-        return readFileSync(path, 'utf8') === hash
+        if (!existsSync(path)) return { hash: '', threads: {} }
+        const raw = readFileSync(path, 'utf8')
+        try {
+            return JSON.parse(raw) as { hash: string; threads: Record<string, string> }
+        } catch {
+            // Legacy file that was just a hash
+            return { hash: raw, threads: {} }
+        }
+    },
+    hasReviewLevel: (name: string, hash: string) => {
+        const stateObj = state.getReviewLevelState(name)
+        if (!stateObj.hash) return false
+        return stateObj.hash === hash
+    },
+    setReviewLevelState: (name: string, stateObj: { hash: string; threads: Record<string, string> }) => {
+        writeFileSync(`./state/review_levels/${name}`, JSON.stringify(stateObj))
     },
     addReviewLevel: (name: string, hash: string) => {
-        writeFileSync(`./state/review_levels/${name}`, hash)
+        const existing = state.getReviewLevelState(name)
+        existing.hash = hash
+        state.setReviewLevelState(name, existing)
     },
     removeReviewLevel: (name: string) => {
         if (existsSync(`./state/review_levels/${name}`)) {
             unlinkSync(`./state/review_levels/${name}`)
         }
+    },
+
+    getUserLink: (sonolusName: string) => {
+        return users[sonolusName]
+    },
+    setUserLink: (sonolusName: string, discordId: string) => {
+        users[sonolusName] = discordId
+        writeFileSync('./state/users.json', JSON.stringify(users))
     },
 }
