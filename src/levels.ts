@@ -1,11 +1,17 @@
 import { LevelData } from '@sonolus/core'
 import { AttachmentBuilder, Client, EmbedBuilder } from 'discord.js'
 import { setTimeout } from 'node:timers/promises'
-import { fetchLevelData, fetchLevelDetails, fetchLevels, fetchAllReviewLevels } from './client.js'
+import { fetchAllReviewLevels, fetchLevelData, fetchLevelDetails, fetchLevels } from './client.js'
 import { config } from './config.js'
-import { state } from './state.js'
 import { localize } from './localize.js'
-import { getChannels, getForumChannels, getForumThread, sendToChannels, findDiscordUserBySonolusName } from './utils.js'
+import { state } from './state.js'
+import {
+    findDiscordUserBySonolusName,
+    getChannels,
+    getForumChannels,
+    getForumThread,
+    sendToChannels,
+} from './utils.js'
 
 const prepareCover = async (url: string) => {
     try {
@@ -32,55 +38,78 @@ export const updateLevels = async (client: Client<true>) => {
             if (state.hasLevel(level.name)) continue
             state.addLevel(level.name)
 
-            const details = await fetchLevelDetails(level.name)
-            const levelData = await fetchLevelData(level)
+            const hasSoloTag = level.tags.some((tag) => {
+                if (!tag.title) return false
+                const titleLower = tag.title.toLowerCase()
+                const localizedLower = localize(tag.title).toLowerCase()
+                return (
+                    titleLower === 'solo' ||
+                    localizedLower === 'solo' ||
+                    titleLower === 'tag_solo' ||
+                    localizedLower === 'tag solo'
+                )
+            })
 
-            const { maxCombo, duration } = calculateStats(levelData)
-
-            const tagList = level.tags
-                .slice(3)
-                .map(({ title }) => localize(title ?? ''))
-                .join(', ')
-
-            const levelUrl = `${config.serverUrl}/levels/${level.name}`
-            const levelLink = `[${level.rating}] ${level.title} - ${level.artists}` // Formatting as per request: [Rating] Title - Artist
-
-            const description = details?.description || ''
-            const showLength = !description.toLowerCase().includes('length')
-            const showCombo = !description.toLowerCase().includes('combo')
-
-            let descriptionText = `### [${levelLink}](${levelUrl})\n` +
-                `By: ***${level.author}***\n`
-
-            if (showLength) {
-                descriptionText += `Length: ${formatDuration(duration)}\n`
-            }
-            if (showCombo) {
-                descriptionText += `Max Combo: ${maxCombo}\n`
-            }
-
-            descriptionText += `\n${description}`
-
-            const embed = new EmbedBuilder()
-                .setTitle(`🎉 *NEW CHART RELEASE* 🎉`)
-                .setColor(0x00faff)
-                .setDescription(descriptionText)
-                .addFields({ name: 'Tags', value: tagList })
+            const embed = new EmbedBuilder().setColor(0x00faff)
 
             const files: AttachmentBuilder[] = []
-            if (level.cover.url) {
-                try {
-                    const imageBuffer = await prepareCover(level.cover.url)
-                    if (imageBuffer) {
-                        const attachment = new AttachmentBuilder(imageBuffer, { name: 'cover.png' })
-                        files.push(attachment)
-                        embed.setImage('attachment://cover.png')
-                    } else {
+
+            if (hasSoloTag) {
+                // Mystery Announcement: Title only
+                embed.setTitle(`🎉 NEW SOLO CHART RELEASE 🎉`)
+            } else {
+                const details = await fetchLevelDetails(level.name)
+                const levelData = await fetchLevelData(level)
+
+                const { maxCombo, duration } = calculateStats(levelData)
+
+                const tagList = level.tags
+                    .slice(3)
+                    .map(({ title }) => localize(title ?? ''))
+                    .join(', ')
+
+                const levelUrl = `${config.serverUrl}/levels/${level.name}`
+                const levelLink = `[${level.rating}] ${level.title} - ${level.artists}` // Formatting as per request: [Rating] Title - Artist
+
+                const description = details?.description ?? ''
+                const showLength = !description.toLowerCase().includes('length')
+                const showCombo = !description.toLowerCase().includes('combo')
+
+                let descriptionText =
+                    `### [${levelLink}](${levelUrl})\n` + `By: ***${level.author}***\n`
+
+                if (showLength) {
+                    descriptionText += `Length: ${formatDuration(duration)}\n`
+                }
+                if (showCombo) {
+                    descriptionText += `Max Combo: ${maxCombo}\n`
+                }
+
+                descriptionText += `\n${description}`
+
+                embed.setTitle(`🎉 *NEW CHART RELEASE* 🎉`)
+                embed.setDescription(descriptionText)
+                embed.addFields({ name: 'Tags', value: tagList })
+
+                if (level.cover.url) {
+                    try {
+                        const imageBuffer = await prepareCover(level.cover.url)
+                        if (imageBuffer) {
+                            const attachment = new AttachmentBuilder(imageBuffer, {
+                                name: 'cover.png',
+                            })
+                            files.push(attachment)
+                            embed.setImage('attachment://cover.png')
+                        } else {
+                            embed.setImage(level.cover.url)
+                        }
+                    } catch (e) {
+                        console.error(
+                            'Failed to fetch image buffer, falling back to original url',
+                            e,
+                        )
                         embed.setImage(level.cover.url)
                     }
-                } catch (e) {
-                    console.error('Failed to fetch image buffer, falling back to original url', e)
-                    embed.setImage(level.cover.url)
                 }
             }
 
@@ -99,7 +128,7 @@ export const updateReviewLevels = async (client: Client<true>) => {
         if (!levels) continue
 
         // Sync state: remove review levels that are no longer in reviewing queue
-        const currentLevelNames = new Set(levels.map(l => l.name))
+        const currentLevelNames = new Set(levels.map((l) => l.name))
         for (const trackedName of state.getReviewLevels()) {
             if (!currentLevelNames.has(trackedName)) {
                 state.removeReviewLevel(trackedName)
@@ -107,10 +136,23 @@ export const updateReviewLevels = async (client: Client<true>) => {
         }
 
         for (const level of levels) {
+            const hasSoloTag = level.tags.some((tag) => {
+                if (!tag.title) return false
+                const titleLower = tag.title.toLowerCase()
+                const localizedLower = localize(tag.title).toLowerCase()
+                return (
+                    titleLower === 'solo' ||
+                    localizedLower === 'solo' ||
+                    titleLower === 'tag_solo' ||
+                    localizedLower === 'tag solo'
+                )
+            })
+            if (hasSoloTag) continue
+
             const hash = level.data.hash ?? ''
             const currentState = state.getReviewLevelState(level.name)
             const isNew = !currentState.hash
-            
+
             if (state.hasReviewLevel(level.name, hash)) continue
 
             const details = await fetchLevelDetails(level.name)
@@ -126,12 +168,12 @@ export const updateReviewLevels = async (client: Client<true>) => {
             const levelUrl = `${config.serverUrl}/levels/${level.name}`
             const levelLink = `[${level.rating}] ${level.title} - ${level.artists}` // Formatting as per request: [Rating] Title - Artist
 
-            const description = details?.description || ''
+            const description = details?.description ?? ''
             const showLength = !description.toLowerCase().includes('length')
             const showCombo = !description.toLowerCase().includes('combo')
 
-            let descriptionText = `### [${levelLink}](${levelUrl})\n` +
-                `By: ***${level.author}***\n`
+            let descriptionText =
+                `### [${levelLink}](${levelUrl})\n` + `By: ***${level.author}***\n`
 
             if (showLength) {
                 descriptionText += `Length: ${formatDuration(duration)}\n`
@@ -167,7 +209,9 @@ export const updateReviewLevels = async (client: Client<true>) => {
 
             for (const channel of channels) {
                 try {
-                    let discordId = state.getUserLink(level.author) ?? state.getUserLink(level.author.split('#')[0] ?? level.author)
+                    let discordId =
+                        state.getUserLink(level.author) ??
+                        state.getUserLink(level.author.split('#')[0] ?? level.author)
                     if (!discordId) {
                         discordId = await findDiscordUserBySonolusName(channel.guild, level.author)
                         if (discordId) {
@@ -198,7 +242,7 @@ export const updateReviewLevels = async (client: Client<true>) => {
                     const threadName = `${level.title} - ${level.artists}`.slice(0, 100)
                     const thread = await channel.threads.create({
                         name: threadName,
-                        message: { content: messageContent, embeds: [embed], files }
+                        message: { content: messageContent, embeds: [embed], files },
                     })
                     currentState.threads[channel.id] = thread.id
                 } catch (e) {
@@ -217,13 +261,14 @@ const calculateStats = (data?: LevelData) => {
 
     // Max Combo: Count notes
     // Note archetypes usually contain 'Note' in their name, excluding 'Ignored'
-    const maxCombo = data.entities.filter(e =>
-        (e.archetype.includes('Note') && !e.archetype.includes('Ignored')) ||
-        e.archetype === 'HoldTick' // Some engines might name it differently, but 'HoldTickNote' is common
+    const maxCombo = data.entities.filter(
+        (e) =>
+            (e.archetype.includes('Note') && !e.archetype.includes('Ignored')) ||
+            e.archetype === 'HoldTick', // Some engines might name it differently, but 'HoldTickNote' is common
     ).length
 
     // Duration: Find last entity beat and convert to time
-    // Data[0] is usually beat. 
+    // Data[0] is usually beat.
     // We need to process #BPM_CHANGE to convert beat to time.
 
     // Sort entities by beat (assuming data[0].value is beat)
@@ -233,7 +278,7 @@ const calculateStats = (data?: LevelData) => {
     // 1. Find last beat
     let lastBeat = 0
     for (const e of data.entities) {
-        const beatData = e.data.find(d => d.name === '#BEAT')
+        const beatData = e.data.find((d) => d.name === '#BEAT')
         if (beatData) {
             const beat = getValue(beatData)
             if (beat !== undefined && beat > lastBeat) lastBeat = beat
@@ -242,10 +287,10 @@ const calculateStats = (data?: LevelData) => {
 
     // 2. Calculate time from beats using BPM changes
     const bpmChanges = data.entities
-        .filter(e => e.archetype === '#BPM_CHANGE' || e.archetype === 'Initialization')
-        .map(e => {
-            const beat = getValue(e.data.find(d => d.name === '#BEAT')) ?? 0
-            const bpm = getValue(e.data.find(d => d.name === '#BPM')) ?? 120
+        .filter((e) => e.archetype === '#BPM_CHANGE' || e.archetype === 'Initialization')
+        .map((e) => {
+            const beat = getValue(e.data.find((d) => d.name === '#BEAT')) ?? 0
+            const bpm = getValue(e.data.find((d) => d.name === '#BPM')) ?? 120
             return { beat, bpm }
         })
         .sort((a, b) => a.beat - b.beat)

@@ -1,4 +1,4 @@
-import { ChannelType, Client, ForumChannel, Guild, MessageCreateOptions, MessagePayload, SendableChannels } from 'discord.js'
+import { ChannelType, Client, ForumChannel, Guild, GuildMember, MessageCreateOptions, MessagePayload, SendableChannels } from 'discord.js'
 import { exec } from 'node:child_process'
 
 declare global {
@@ -40,17 +40,74 @@ export const findDiscordUserBySonolusName = async (guild: Guild, sonolusName: st
     
     if (!normalized) return undefined
 
+    // Generate multiple queries to try fetching the member from Discord's search.
+    // e.g. for "Mama Madara", queries might include "Mama Madara", "mamamadara", "Mama", "Madara".
+    const queries = new Set<string>()
+    queries.add(baseName)
+    if (normalized.length >= 2) {
+        queries.add(normalized)
+    }
+    const words = baseName.split(/[\s_\-#]+/).map(w => w.trim()).filter(w => w.length >= 2)
+    for (const word of words) {
+        queries.add(word)
+    }
+
+    const activeQueries = Array.from(queries).filter(q => q.trim().length > 0)
+
     try {
-        const members = await guild.members.fetch({ query: baseName, limit: 100 })
+        const memberMaps = await Promise.all(
+            activeQueries.map(q =>
+                guild.members.fetch({ query: q, limit: 100 }).catch(() => new Map<string, GuildMember>())
+            )
+        )
         
-        for (const member of members.values()) {
+        const allMembers = new Map<string, GuildMember>()
+        for (const map of memberMaps) {
+            for (const [id, member] of map.entries()) {
+                allMembers.set(id, member)
+            }
+        }
+
+        // Score candidates to find the best match
+        let bestMember: GuildMember | undefined = undefined
+        let bestScore = 0
+
+        for (const member of allMembers.values()) {
             const username = member.user.username.toLowerCase().replace(/[^a-z0-9]/g, '')
             const globalName = member.user.globalName?.toLowerCase().replace(/[^a-z0-9]/g, '')
             const nickname = member.nickname?.toLowerCase().replace(/[^a-z0-9]/g, '')
             
-            if (username === normalized || globalName === normalized || nickname === normalized) {
-                return member.user.id
+            const names = [username, globalName, nickname].filter((n): n is string => !!n)
+            let score = 0
+
+            // Tier 1: Exact match
+            for (const name of names) {
+                if (name === normalized) {
+                    score = 3
+                    break
+                }
             }
+
+            // Tier 2: Substring match (either one contains the other, but make sure they're not too short)
+            if (score === 0) {
+                for (const name of names) {
+                    if (name.length >= 3 && normalized.length >= 3) {
+                        if (name.includes(normalized) || normalized.includes(name)) {
+                            score = 2
+                            break
+                        }
+                    }
+                }
+            }
+
+            if (score > bestScore) {
+                bestScore = score
+                bestMember = member
+            }
+        }
+
+        if (bestMember) {
+            return bestMember.user.id
         }
     } catch (e) {
         console.error('Failed to fetch guild members for fuzzy matching', e)
