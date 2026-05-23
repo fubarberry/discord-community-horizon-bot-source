@@ -50,14 +50,14 @@ export const updateLevels = async (client: Client<true>) => {
                 )
             })
 
-            const embed = new EmbedBuilder().setColor(0x00faff)
-
-            const files: AttachmentBuilder[] = []
-
             if (hasSoloTag) {
-                // Mystery Announcement: Title only
-                embed.setTitle(`🎉 NEW SOLO CHART RELEASE 🎉`)
+                const levelUrl = `${config.serverUrl}/levels/${level.name}`
+                const message = `[NEW SOLO CHART RELEASE](<${levelUrl}>)`
+                await sendToChannels(channels, message)
             } else {
+                const embed = new EmbedBuilder().setColor(0x00faff)
+                const files: AttachmentBuilder[] = []
+
                 const details = await fetchLevelDetails(level.name)
                 const levelData = await fetchLevelData(level)
 
@@ -111,9 +111,9 @@ export const updateLevels = async (client: Client<true>) => {
                         embed.setImage(level.cover.url)
                     }
                 }
-            }
 
-            await sendToChannels(channels, { embeds: [embed], files })
+                await sendToChannels(channels, { embeds: [embed], files })
+            }
         }
     }
 }
