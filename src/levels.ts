@@ -52,7 +52,7 @@ export const updateLevels = async (client: Client<true>) => {
 
             if (hasSoloTag) {
                 const levelUrl = `${config.serverUrl}/levels/${level.name}`
-                const message = `[NEW SOLO CHART RELEASE](<${levelUrl}>)`
+                const message = `New [Solo](<${levelUrl}>) Chart Release`
                 await sendToChannels(channels, message)
             } else {
                 const embed = new EmbedBuilder().setColor(0x00faff)
