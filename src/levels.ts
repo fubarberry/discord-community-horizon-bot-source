@@ -127,11 +127,13 @@ export const updateReviewLevels = async (client: Client<true>) => {
         const levels = await fetchAllReviewLevels()
         if (!levels) continue
 
-        // Sync state: remove review levels that are no longer in reviewing queue
+        // Sync state: mark review levels that are no longer in reviewing queue as inactive
         const currentLevelNames = new Set(levels.map((l) => l.name))
         for (const trackedName of state.getReviewLevels()) {
-            if (!currentLevelNames.has(trackedName)) {
-                state.removeReviewLevel(trackedName)
+            const currentState = state.getReviewLevelState(trackedName)
+            if (currentState.active !== false && !currentLevelNames.has(trackedName)) {
+                currentState.active = false
+                state.setReviewLevelState(trackedName, currentState)
             }
         }
 
@@ -152,6 +154,7 @@ export const updateReviewLevels = async (client: Client<true>) => {
             const hash = level.data.hash ?? ''
             const currentState = state.getReviewLevelState(level.name)
             const isNew = !currentState.hash
+            const isReupload = !isNew && !currentState.active
 
             if (state.hasReviewLevel(level.name, hash)) continue
 
@@ -184,9 +187,20 @@ export const updateReviewLevels = async (client: Client<true>) => {
 
             descriptionText += `\n${description}`
 
+            const title = isNew
+                ? `🔍 *NEW CHART IN REVIEW* 🔍`
+                : isReupload
+                  ? `🔄 *CHART REUPLOADED* 🔄`
+                  : `🔄 *CHART UPDATED* 🔄`
+            const color = isNew
+                ? 0xffaa00
+                : isReupload
+                  ? 0xffaa00
+                  : 0x00ffaa
+
             const embed = new EmbedBuilder()
-                .setTitle(isNew ? `🔍 *NEW CHART IN REVIEW* 🔍` : `🔄 *CHART UPDATED* 🔄`)
-                .setColor(isNew ? 0xffaa00 : 0x00ffaa)
+                .setTitle(title)
+                .setColor(color)
                 .setDescription(descriptionText)
                 .addFields({ name: 'Tags', value: tagList })
 
@@ -232,7 +246,8 @@ export const updateReviewLevels = async (client: Client<true>) => {
                         const thread = await getForumThread(channel, threadId)
                         if (thread) {
                             if (thread.archived) {
-                                await thread.send({ content: 'Level updated.' })
+                                await thread.setArchived(false)
+                                await thread.send({ content: 'Level re-uploaded/updated.' })
                             }
                             await thread.send({ content: messageContent, embeds: [embed], files })
                             continue
@@ -251,6 +266,7 @@ export const updateReviewLevels = async (client: Client<true>) => {
             }
 
             currentState.hash = hash
+            currentState.active = true
             state.setReviewLevelState(level.name, currentState)
         }
     }

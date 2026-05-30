@@ -11,6 +11,7 @@ import { webcrypto } from 'node:crypto'
 import { rm, writeFile, mkdir } from 'node:fs/promises'
 import { unzip } from 'node:zlib'
 import { config } from './config.js'
+import { state } from './state.js'
 import { execute, fetchBytes } from './utils.js'
 import { fetchLevelDetails } from './client.js'
 
@@ -22,7 +23,7 @@ export const metadataCommand = {
             option
                 .setName('id')
                 .setDescription('Level id')
-                .setRequired(true)
+                .setRequired(false)
                 .setMinValue(1)
         ),
 
@@ -30,24 +31,37 @@ export const metadataCommand = {
         if (!interaction.isChatInputCommand()) return
         if (!interaction.channel?.isSendable()) return
 
-        const id = interaction.options.getInteger('id', true)
+        const id = interaction.options.getInteger('id', false)
         
         let name = ''
-        try {
-            const levels = readdirSync(path.join('state', 'levels'))
-            const suffix = `-${id}`
-            const match = levels.find(n => n.endsWith(suffix))
-            
-            if (match) {
-                name = match
-            } else {
-                await interaction.reply({ content: `Could not find a level matching ID "${id}".`, ephemeral: true })
+        if (id !== null) {
+            try {
+                const levels = readdirSync(path.join('state', 'levels'))
+                const suffix = `-${id}`
+                const match = levels.find(n => n.endsWith(suffix))
+                
+                if (match) {
+                    name = match
+                } else {
+                    await interaction.reply({ content: `Could not find a level matching ID "${id}".`, ephemeral: true })
+                    return
+                }
+            } catch (error) {
+                console.error(error)
+                await interaction.reply({ content: 'An error occurred while accessing level data.', ephemeral: true })
                 return
             }
-        } catch (error) {
-            console.error(error)
-            await interaction.reply({ content: 'An error occurred while accessing level data.', ephemeral: true })
-            return
+        } else {
+            const reviewLevelName = state.findReviewLevelByThreadId(interaction.channelId)
+            if (reviewLevelName) {
+                name = reviewLevelName
+            } else {
+                await interaction.reply({
+                    content: 'You must provide a level ID when using this command outside of a review thread.',
+                    ephemeral: true,
+                })
+                return
+            }
         }
 
         const details = await fetchLevelDetails(name)

@@ -65,34 +65,46 @@ export const state = {
         if (!existsSync('./state/review_levels')) return []
         return readdirSync('./state/review_levels')
     },
-    getReviewLevelState: (name: string): { hash: string; threads: Record<string, string> } => {
+    getReviewLevelState: (name: string): { hash: string; threads: Record<string, string>; active?: boolean } => {
         const path = `./state/review_levels/${name}`
-        if (!existsSync(path)) return { hash: '', threads: {} }
+        if (!existsSync(path)) return { hash: '', threads: {}, active: false }
         const raw = readFileSync(path, 'utf8')
         try {
-            return JSON.parse(raw) as { hash: string; threads: Record<string, string> }
+            const parsed = JSON.parse(raw) as { hash: string; threads: Record<string, string>; active?: boolean }
+            parsed.active ??= true
+            return parsed
         } catch {
             // Legacy file that was just a hash
-            return { hash: raw, threads: {} }
+            return { hash: raw, threads: {}, active: true }
         }
     },
     hasReviewLevel: (name: string, hash: string) => {
         const stateObj = state.getReviewLevelState(name)
         if (!stateObj.hash) return false
-        return stateObj.hash === hash
+        return !!stateObj.active && stateObj.hash === hash
     },
-    setReviewLevelState: (name: string, stateObj: { hash: string; threads: Record<string, string> }) => {
+    setReviewLevelState: (name: string, stateObj: { hash: string; threads: Record<string, string>; active?: boolean }) => {
         writeFileSync(`./state/review_levels/${name}`, JSON.stringify(stateObj))
     },
     addReviewLevel: (name: string, hash: string) => {
         const existing = state.getReviewLevelState(name)
         existing.hash = hash
+        existing.active = true
         state.setReviewLevelState(name, existing)
     },
     removeReviewLevel: (name: string) => {
         if (existsSync(`./state/review_levels/${name}`)) {
             unlinkSync(`./state/review_levels/${name}`)
         }
+    },
+    findReviewLevelByThreadId: (threadId: string): string | undefined => {
+        for (const name of state.getReviewLevels()) {
+            const levelState = state.getReviewLevelState(name)
+            if (Object.values(levelState.threads).includes(threadId)) {
+                return name
+            }
+        }
+        return undefined
     },
 
     getUserLink: (sonolusName: string) => {
