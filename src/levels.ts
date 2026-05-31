@@ -127,13 +127,27 @@ export const updateReviewLevels = async (client: Client<true>) => {
         const levels = await fetchAllReviewLevels()
         if (!levels) continue
 
-        // Sync state: mark review levels that are no longer in reviewing queue as inactive
+        // Sync state: mark review levels that are no longer in reviewing queue as inactive and archive their threads
         const currentLevelNames = new Set(levels.map((l) => l.name))
         for (const trackedName of state.getReviewLevels()) {
             const currentState = state.getReviewLevelState(trackedName)
             if (currentState.active !== false && !currentLevelNames.has(trackedName)) {
                 currentState.active = false
                 state.setReviewLevelState(trackedName, currentState)
+
+                for (const channel of channels) {
+                    const threadId = currentState.threads[channel.id]
+                    if (threadId) {
+                        try {
+                            const thread = await getForumThread(channel, threadId)
+                            if (thread && !thread.archived) {
+                                await thread.setArchived(true)
+                            }
+                        } catch (e) {
+                            console.error(`Failed to archive thread ${threadId} for level ${trackedName}:`, e)
+                        }
+                    }
+                }
             }
         }
 
@@ -255,9 +269,13 @@ export const updateReviewLevels = async (client: Client<true>) => {
                     }
 
                     const threadName = `${level.title} - ${level.artists}`.slice(0, 100)
+                    let initialMessageContent = messageContent
+                    if (config.chartReviewRole && config.chartReviewRole !== '...') {
+                        initialMessageContent = `<@&${config.chartReviewRole}> ${initialMessageContent}`.trim()
+                    }
                     const thread = await channel.threads.create({
                         name: threadName,
-                        message: { content: messageContent, embeds: [embed], files },
+                        message: { content: initialMessageContent, embeds: [embed], files },
                     })
                     currentState.threads[channel.id] = thread.id
                 } catch (e) {

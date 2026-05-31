@@ -279,17 +279,44 @@ const probe = async (path: string) => {
     }
     if (!format) return ['Not media file']
 
+    const warnings: string[] = []
+
+    if (format.format_name.toLowerCase().includes('ogg')) {
+        warnings.push('WARNING: Audio type is ogg')
+    }
+
+    const streamLines = (streams ?? []).map((stream, i) => {
+        if (stream.codec_type === 'audio' && stream.codec_name) {
+            const codecLower = stream.codec_name.toLowerCase()
+            if (codecLower.includes('ogg') || codecLower.includes('vorbis') || codecLower.includes('opus')) {
+                if (!warnings.includes('WARNING: Audio type is ogg')) {
+                    warnings.push('WARNING: Audio type is ogg')
+                }
+            }
+
+            if (stream.bit_rate) {
+                const rate = parseInt(stream.bit_rate, 10)
+                if (!isNaN(rate) && rate > 0) {
+                    if (rate % 8000 !== 0) {
+                        warnings.push('WARNING: Audio bitrate is VBR')
+                    }
+                }
+            }
+        }
+
+        return join(
+            `Stream #${i + 1}:`,
+            stream.codec_type,
+            stream.codec_name,
+            stream.bit_rate,
+            stream.width && stream.height ? `${stream.width}x${stream.height}` : undefined,
+        )
+    })
+
     return [
         join('File:', format.format_name, format.duration),
-        ...(streams ?? []).map((stream, i) =>
-            join(
-                `Stream #${i + 1}:`,
-                stream.codec_type,
-                stream.codec_name,
-                stream.bit_rate,
-                stream.width && stream.height ? `${stream.width}x${stream.height}` : undefined,
-            ),
-        ),
+        ...streamLines,
+        ...warnings,
     ]
 }
 
