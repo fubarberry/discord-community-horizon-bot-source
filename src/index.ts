@@ -1,8 +1,8 @@
 import { Client, Events, GatewayIntentBits } from 'discord.js'
+import { registerCommands, setupInteractionHandler } from './commands.js'
 import { config } from './config.js'
 import { updateLevels, updateReviewLevels } from './levels.js'
 import { updateReplays } from './replays.js'
-import { registerCommands, setupInteractionHandler } from './commands.js'
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] })
 

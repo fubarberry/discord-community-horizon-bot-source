@@ -144,7 +144,10 @@ export const updateReviewLevels = async (client: Client<true>) => {
                                 await thread.setArchived(true)
                             }
                         } catch (e) {
-                            console.error(`Failed to archive thread ${threadId} for level ${trackedName}:`, e)
+                            console.error(
+                                `Failed to archive thread ${threadId} for level ${trackedName}:`,
+                                e,
+                            )
                         }
                     }
                 }
@@ -206,11 +209,7 @@ export const updateReviewLevels = async (client: Client<true>) => {
                 : isReupload
                   ? `🔄 *CHART REUPLOADED* 🔄`
                   : `🔄 *CHART UPDATED* 🔄`
-            const color = isNew
-                ? 0xffaa00
-                : isReupload
-                  ? 0xffaa00
-                  : 0x00ffaa
+            const color = isNew ? 0xffaa00 : isReupload ? 0xffaa00 : 0x00ffaa
 
             const embed = new EmbedBuilder()
                 .setTitle(title)
@@ -271,7 +270,8 @@ export const updateReviewLevels = async (client: Client<true>) => {
                     const threadName = `${level.title} - ${level.artists}`.slice(0, 100)
                     let initialMessageContent = messageContent
                     if (config.chartReviewRole && config.chartReviewRole !== '...') {
-                        initialMessageContent = `<@&${config.chartReviewRole}> ${initialMessageContent}`.trim()
+                        initialMessageContent =
+                            `<@&${config.chartReviewRole}> ${initialMessageContent}`.trim()
                     }
                     const thread = await channel.threads.create({
                         name: threadName,
@@ -337,7 +337,8 @@ const calculateStats = (data?: LevelData) => {
     let time = 0
     let currentBeat = 0
     // We ensured bpmChanges has at least one element above
-    let currentBpm = bpmChanges[0]!.bpm
+    const firstBpmChange = bpmChanges[0]
+    let currentBpm = firstBpmChange ? firstBpmChange.bpm : 120
 
     for (const change of bpmChanges) {
         if (change.beat > currentBeat) {

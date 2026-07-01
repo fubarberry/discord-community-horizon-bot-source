@@ -5,26 +5,22 @@ import {
     SendableChannels,
     SlashCommandBuilder,
 } from 'discord.js'
-import { readdirSync } from 'node:fs'
-import path from 'node:path'
 import { webcrypto } from 'node:crypto'
-import { rm, writeFile, mkdir } from 'node:fs/promises'
+import { readdirSync } from 'node:fs'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import path from 'node:path'
 import { unzip } from 'node:zlib'
+import { fetchLevelDetails } from './client.js'
 import { config } from './config.js'
 import { state } from './state.js'
 import { execute, fetchBytes } from './utils.js'
-import { fetchLevelDetails } from './client.js'
 
 export const metadataCommand = {
     data: new SlashCommandBuilder()
         .setName('metadata')
         .setDescription('Check level metadata')
         .addIntegerOption((option) =>
-            option
-                .setName('id')
-                .setDescription('Level id')
-                .setRequired(false)
-                .setMinValue(1)
+            option.setName('id').setDescription('Level id').setRequired(false).setMinValue(1),
         ),
 
     async execute(interaction: CommandInteraction) {
@@ -32,23 +28,29 @@ export const metadataCommand = {
         if (!interaction.channel?.isSendable()) return
 
         const id = interaction.options.getInteger('id', false)
-        
+
         let name = ''
         if (id !== null) {
             try {
                 const levels = readdirSync(path.join('state', 'levels'))
                 const suffix = `-${id}`
-                const match = levels.find(n => n.endsWith(suffix))
-                
+                const match = levels.find((n) => n.endsWith(suffix))
+
                 if (match) {
                     name = match
                 } else {
-                    await interaction.reply({ content: `Could not find a level matching ID "${id}".`, ephemeral: true })
+                    await interaction.reply({
+                        content: `Could not find a level matching ID "${id}".`,
+                        ephemeral: true,
+                    })
                     return
                 }
             } catch (error) {
                 console.error(error)
-                await interaction.reply({ content: 'An error occurred while accessing level data.', ephemeral: true })
+                await interaction.reply({
+                    content: 'An error occurred while accessing level data.',
+                    ephemeral: true,
+                })
                 return
             }
         } else {
@@ -57,7 +59,8 @@ export const metadataCommand = {
                 name = reviewLevelName
             } else {
                 await interaction.reply({
-                    content: 'You must provide a level ID when using this command outside of a review thread.',
+                    content:
+                        'You must provide a level ID when using this command outside of a review thread.',
                     ephemeral: true,
                 })
                 return
@@ -288,7 +291,11 @@ const probe = async (path: string) => {
     const streamLines = (streams ?? []).map((stream, i) => {
         if (stream.codec_type === 'audio' && stream.codec_name) {
             const codecLower = stream.codec_name.toLowerCase()
-            if (codecLower.includes('ogg') || codecLower.includes('vorbis') || codecLower.includes('opus')) {
+            if (
+                codecLower.includes('ogg') ||
+                codecLower.includes('vorbis') ||
+                codecLower.includes('opus')
+            ) {
                 if (!warnings.includes('WARNING: Audio type is ogg')) {
                     warnings.push('WARNING: Audio type is ogg')
                 }
@@ -313,11 +320,7 @@ const probe = async (path: string) => {
         )
     })
 
-    return [
-        join('File:', format.format_name, format.duration),
-        ...streamLines,
-        ...warnings,
-    ]
+    return [join('File:', format.format_name, format.duration), ...streamLines, ...warnings]
 }
 
 const join = (...terms: (string | undefined)[]) => terms.filter((term) => !!term).join(' ')

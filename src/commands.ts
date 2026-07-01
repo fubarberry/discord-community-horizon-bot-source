@@ -1,24 +1,34 @@
-import { Client, ChatInputCommandInteraction, EmbedBuilder, Events, REST, Routes, SlashCommandBuilder } from 'discord.js'
+import { ReplayData, ReplayItem } from '@sonolus/core'
+import {
+    ChatInputCommandInteraction,
+    Client,
+    EmbedBuilder,
+    Events,
+    REST,
+    Routes,
+    SlashCommandBuilder,
+} from 'discord.js'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { config } from './config.js'
+import { changeHpCommand } from './changeHpCommand.js'
 import { fetchAllReplaysForLevel, fetchLevelDetails, fetchReplayData } from './client.js'
-import { mapGrade } from './utils.js'
-import { ReplayItem, ReplayData } from '@sonolus/core'
-import { metadataCommand } from './metadataCommand.js'
+import { config } from './config.js'
 import { linkCommand } from './linkCommand.js'
+import { metadataCommand } from './metadataCommand.js'
+import { qrCommand } from './qrCommand.js'
+import { mapGrade } from './utils.js'
 
 export const commands = [
     new SlashCommandBuilder()
         .setName('challenge-replays')
         .setDescription('Get a list of replays for a challenge level')
-        .addStringOption(option =>
-            option.setName('level-id')
-                .setDescription('The ID of the level')
-                .setRequired(true)
+        .addStringOption((option) =>
+            option.setName('level-id').setDescription('The ID of the level').setRequired(true),
         ),
     metadataCommand.data,
     linkCommand.data,
+    changeHpCommand.data,
+    qrCommand.data,
 ]
 
 export const registerCommands = async (client: Client<true>) => {
@@ -26,10 +36,7 @@ export const registerCommands = async (client: Client<true>) => {
     try {
         console.log('Started refreshing application (/) commands.')
 
-        await rest.put(
-            Routes.applicationCommands(client.user.id),
-            { body: commands }
-        )
+        await rest.put(Routes.applicationCommands(client.user.id), { body: commands })
 
         console.log('Successfully reloaded application (/) commands.')
     } catch (error) {
@@ -48,6 +55,10 @@ export const setupInteractionHandler = (client: Client<true>) => {
             await metadataCommand.execute(interaction)
         } else if (interaction.commandName === 'link') {
             await linkCommand.execute(interaction)
+        } else if (interaction.commandName === 'change-hp') {
+            await changeHpCommand.execute(interaction)
+        } else if (interaction.commandName === 'qr') {
+            await qrCommand.execute(interaction)
         }
     })
 }
@@ -56,14 +67,14 @@ const handleChallengeReplays = async (interaction: ChatInputCommandInteraction) 
     await interaction.deferReply()
 
     const levelId = interaction.options.getString('level-id', true)
-    
+
     // Find the level folder/file matching the level ID
     let levelName = ''
     try {
         const levels = readdirSync(join('state', 'levels'))
         const suffix = `-${levelId}`
-        const match = levels.find(name => name.endsWith(suffix))
-        
+        const match = levels.find((name) => name.endsWith(suffix))
+
         if (match) {
             levelName = match
         } else {
@@ -76,10 +87,14 @@ const handleChallengeReplays = async (interaction: ChatInputCommandInteraction) 
 
     try {
         const allReplays = await fetchAllReplaysForLevel(levelName)
-        const replays = allReplays.filter(r => r.level.name === levelName && !r.subtitle.startsWith('F '))
-        
-        if (!replays || replays.length === 0) {
-            return await interaction.editReply(`No successful replays found for level **${levelName}**.`)
+        const replays = allReplays.filter(
+            (r) => r.level.name === levelName && !r.subtitle.startsWith('F '),
+        )
+
+        if (replays.length === 0) {
+            return await interaction.editReply(
+                `No successful replays found for level **${levelName}**.`,
+            )
         }
 
         // Fetch data in batches to avoid overwhelming the server
@@ -94,15 +109,17 @@ const handleChallengeReplays = async (interaction: ChatInputCommandInteraction) 
 
         for (let i = 0; i < replays.length; i += batchSize) {
             const chunk = replays.slice(i, i + batchSize)
-            const results = await Promise.all(chunk.map(async (replay) => {
-                const data = await fetchReplayData(replay)
-                if (!data) return null
-                
-                // For Sonolus replays, author is the username string
-                const user = replay.author ?? 'Unknown'
-                
-                return { replay, data, user }
-            }))
+            const results = await Promise.all(
+                chunk.map(async (replay) => {
+                    const data = await fetchReplayData(replay)
+                    if (!data) return null
+
+                    // For Sonolus replays, author is the username string
+                    const user = replay.author
+
+                    return { replay, data, user }
+                }),
+            )
 
             for (const res of results) {
                 if (res) processed.push(res)
@@ -125,7 +142,9 @@ const handleChallengeReplays = async (interaction: ChatInputCommandInteraction) 
             }
         }
 
-        const sortedBest = Array.from(bestPerUser.values()).sort((a, b) => compareReplays(a.data, b.data))
+        const sortedBest = Array.from(bestPerUser.values()).sort((a, b) =>
+            compareReplays(a.data, b.data),
+        )
 
         // Cutdown if results > 20
         const totalUsers = sortedBest.length

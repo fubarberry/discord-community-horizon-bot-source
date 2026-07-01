@@ -4,7 +4,7 @@ import { setTimeout } from 'node:timers/promises'
 import { fetchRecord, fetchReplayData, fetchReplays } from './client.js'
 import { config } from './config.js'
 import { state } from './state.js'
-import { getChannels, sendToChannels, mapGrade } from './utils.js'
+import { getChannels, mapGrade, sendToChannels } from './utils.js'
 
 export const updateReplays = async (client: Client<true>) => {
     const channels = getChannels(client, config.replayChannels)
@@ -31,15 +31,20 @@ export const updateReplays = async (client: Client<true>) => {
             if (!replay.level.tags.some(({ icon }) => icon === 'heartHollow')) continue
 
             const record = await fetchRecord(replay)
-            if (!record || !record.player) continue
+            if (!record?.player) continue
 
             const replayData = await fetchReplayData(replay)
             if (!replayData) continue
 
-            await sendToChannels(
-                channels,
-                { embeds: [createAnnouncementEmbed(record as { rank: number; player: string }, replay, replayData)] },
-            )
+            await sendToChannels(channels, {
+                embeds: [
+                    createAnnouncementEmbed(
+                        record as { rank: number; player: string },
+                        replay,
+                        replayData,
+                    ),
+                ],
+            })
         }
     }
 }
@@ -47,7 +52,7 @@ export const updateReplays = async (client: Client<true>) => {
 const createAnnouncementEmbed = (
     record: { rank: number; player: string },
     replay: ReplayItem,
-    data: ReplayData
+    data: ReplayData,
 ) => {
     const rank = record.rank
 
@@ -55,12 +60,11 @@ const createAnnouncementEmbed = (
     const properReplayUrl = `${config.serverUrl}/replays/${replay.name}`
     const properLevelLink = `[[${replay.level.rating}] ${replay.level.title} - ${replay.level.artists}](${properReplayUrl})`
 
-    const embed = new EmbedBuilder()
-        .setDescription(
-            `### ${properLevelLink}\n` +
+    const embed = new EmbedBuilder().setDescription(
+        `### ${properLevelLink}\n` +
             `By: ***${record.player}***\n\n` +
-            `${mapGrade(data.result.grade)} ${data.result.arcadeScore} ${data.result.accuracyScore} | ${data.result.perfect} / ${data.result.great} / ${data.result.good} / ${data.result.miss}`
-        )
+            `${mapGrade(data.result.grade)} ${data.result.arcadeScore} ${data.result.accuracyScore} | ${data.result.perfect} / ${data.result.great} / ${data.result.good} / ${data.result.miss}`,
+    )
 
     if (replay.level.cover.url) {
         embed.setThumbnail(replay.level.cover.url)

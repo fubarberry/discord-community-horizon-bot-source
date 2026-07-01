@@ -15,5 +15,6 @@
     "interval": 30000,
     "timeout": 10000,
     "top": 3,
-    "ffprobe": "ffprobe"
+    "ffprobe": "ffprobe",
+    "apiKey": "..."
 }

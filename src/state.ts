@@ -1,4 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs'
+import {
+    existsSync,
+    mkdirSync,
+    readdirSync,
+    readFileSync,
+    unlinkSync,
+    writeFileSync,
+} from 'node:fs'
 import { fetchAllLevels, fetchReplays } from './client.js'
 
 let users: Record<string, string> = {}
@@ -12,9 +19,29 @@ if (existsSync('./state/users.json')) {
     writeFileSync('./state/users.json', JSON.stringify(users))
 }
 
-
 if (!existsSync('./state')) {
     mkdirSync('./state')
+}
+
+type UserSession = {
+    sonolusName: string
+    session: string
+    expiration: number
+}
+
+let sessions: Record<string, UserSession> = {}
+if (existsSync('./state/sessions.json')) {
+    try {
+        sessions = JSON.parse(readFileSync('./state/sessions.json', 'utf8')) as Record<
+            string,
+            UserSession
+        >
+    } catch {
+        sessions = {}
+    }
+} else {
+    // If ./state directory doesn't exist, it was created above. We can write sessions.json safely now.
+    writeFileSync('./state/sessions.json', JSON.stringify(sessions))
 }
 
 let replay: number
@@ -65,12 +92,18 @@ export const state = {
         if (!existsSync('./state/review_levels')) return []
         return readdirSync('./state/review_levels')
     },
-    getReviewLevelState: (name: string): { hash: string; threads: Record<string, string>; active?: boolean } => {
+    getReviewLevelState: (
+        name: string,
+    ): { hash: string; threads: Record<string, string>; active?: boolean } => {
         const path = `./state/review_levels/${name}`
         if (!existsSync(path)) return { hash: '', threads: {}, active: false }
         const raw = readFileSync(path, 'utf8')
         try {
-            const parsed = JSON.parse(raw) as { hash: string; threads: Record<string, string>; active?: boolean }
+            const parsed = JSON.parse(raw) as {
+                hash: string
+                threads: Record<string, string>
+                active?: boolean
+            }
             parsed.active ??= true
             return parsed
         } catch {
@@ -83,7 +116,10 @@ export const state = {
         if (!stateObj.hash) return false
         return !!stateObj.active && stateObj.hash === hash
     },
-    setReviewLevelState: (name: string, stateObj: { hash: string; threads: Record<string, string>; active?: boolean }) => {
+    setReviewLevelState: (
+        name: string,
+        stateObj: { hash: string; threads: Record<string, string>; active?: boolean },
+    ) => {
         writeFileSync(`./state/review_levels/${name}`, JSON.stringify(stateObj))
     },
     addReviewLevel: (name: string, hash: string) => {
@@ -113,5 +149,24 @@ export const state = {
     setUserLink: (sonolusName: string, discordId: string) => {
         users[sonolusName] = discordId
         writeFileSync('./state/users.json', JSON.stringify(users))
+    },
+
+    getSession: (discordId: string) => {
+        const session = sessions[discordId]
+        if (!session) return undefined
+
+        const expMs =
+            session.expiration < 10000000000 ? session.expiration * 1000 : session.expiration
+        if (Date.now() > expMs) {
+            // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+            delete sessions[discordId]
+            writeFileSync('./state/sessions.json', JSON.stringify(sessions))
+            return undefined
+        }
+        return session.session
+    },
+    saveSession: (discordId: string, sonolusName: string, session: string, expiration: number) => {
+        sessions[discordId] = { sonolusName, session, expiration }
+        writeFileSync('./state/sessions.json', JSON.stringify(sessions))
     },
 }

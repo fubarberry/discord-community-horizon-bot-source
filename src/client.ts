@@ -1,4 +1,3 @@
-import { gunzipSync } from 'node:zlib'
 import {
     LevelData,
     LevelItem,
@@ -9,6 +8,7 @@ import {
     ServerItemLeaderboardRecordList,
     ServerItemList,
 } from '@sonolus/core'
+import { gunzipSync } from 'node:zlib'
 import { config } from './config.js'
 
 export const fetchLevels = async () => {
@@ -67,12 +67,12 @@ export const fetchAllReplaysForLevel = async (levelName: string) => {
 
     while (page < pageCount) {
         const list = await sonolusGet<ServerItemList<ReplayItem> & { pageCount: number }>(
-            `/replays/list?page=${page}&keywords=${encodeURIComponent(levelName)}`
+            `/replays/list?page=${page}&keywords=${encodeURIComponent(levelName)}`,
         )
         if (!list) break
 
         items.push(...list.items)
-        pageCount = list.pageCount ?? 1
+        pageCount = list.pageCount
         page++
     }
 
@@ -86,14 +86,18 @@ export const fetchRecord = async (replay: ReplayItem) => {
     if (!list) return
 
     const records = list.records.slice(0, config.top ?? 3)
-    const index = records.findIndex(({ name }) => name.endsWith(replay.name.slice(replay.name.lastIndexOf('-') + 1)))
+    const index = records.findIndex(({ name }) =>
+        name.endsWith(replay.name.slice(replay.name.lastIndexOf('-') + 1)),
+    )
     if (index === -1) return
 
-    return { ...records[index], rank: index + 1 } as Omit<ServerItemLeaderboardRecord, 'rank'> & { rank: number }
+    return { ...records[index], rank: index + 1 } as Omit<ServerItemLeaderboardRecord, 'rank'> & {
+        rank: number
+    }
 }
 
-export const fetchLevelDetails = async (name: string) => {
-    return sonolusGet<ServerItemDetails<LevelItem>>(`/levels/${name}`)
+export const fetchLevelDetails = async (name: string, sonolusSession?: string) => {
+    return sonolusGet<ServerItemDetails<LevelItem>>(`/levels/${name}`, sonolusSession)
 }
 
 export const fetchLevelData = async (item: LevelItem) => {
@@ -104,12 +108,14 @@ export const fetchLevelData = async (item: LevelItem) => {
             signal: AbortSignal.timeout(config.timeout),
         })
         if (!response.ok) {
-            console.error(`Failed to fetch level data: ${response.status} ${response.statusText} for ${item.data.url}`)
+            console.error(
+                `Failed to fetch level data: ${response.status} ${response.statusText} for ${item.data.url}`,
+            )
             return
         }
 
         const buffer = await response.arrayBuffer()
-        if (!buffer || buffer.byteLength === 0) {
+        if (buffer.byteLength === 0) {
             console.error(`Empty response body for level data: ${item.data.url}`)
             return
         }
@@ -129,12 +135,14 @@ export const fetchReplayData = async (item: ReplayItem) => {
             signal: AbortSignal.timeout(config.timeout),
         })
         if (!response.ok) {
-            console.error(`Failed to fetch replay data: ${response.status} ${response.statusText} for ${item.data.url}`)
+            console.error(
+                `Failed to fetch replay data: ${response.status} ${response.statusText} for ${item.data.url}`,
+            )
             return
         }
 
         const buffer = await response.arrayBuffer()
-        if (!buffer || buffer.byteLength === 0) {
+        if (buffer.byteLength === 0) {
             console.error(`Empty response body for replay data: ${item.data.url}`)
             return
         }
@@ -146,9 +154,18 @@ export const fetchReplayData = async (item: ReplayItem) => {
     }
 }
 
-const sonolusGet = async <T>(path: string) => {
+const sonolusGet = async <T>(path: string, sonolusSession?: string) => {
     try {
+        const headers: Record<string, string> = {}
+        if (config.apiKey) {
+            headers.Authorization = `Bearer ${config.apiKey}`
+        }
+        if (sonolusSession) {
+            headers['Sonolus-Session'] = sonolusSession
+        }
+
         const response = await fetch(`${config.serverUrl}/sonolus${path}`, {
+            headers,
             signal: AbortSignal.timeout(config.timeout),
         })
         if (!response.ok) {
@@ -160,4 +177,98 @@ const sonolusGet = async <T>(path: string) => {
     } catch (error) {
         console.error(error)
     }
+}
+
+export const submitLevel = async (name: string, values: string, sonolusSession?: string) => {
+    const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+    }
+    if (config.apiKey) {
+        headers.Authorization = `Bearer ${config.apiKey}`
+    }
+    if (sonolusSession) {
+        headers['Sonolus-Session'] = sonolusSession
+    }
+
+    const response = await fetch(`${config.serverUrl}/sonolus/levels/${name}/submit`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ values }),
+        signal: AbortSignal.timeout(config.timeout),
+    })
+
+    if (!response.ok) {
+        let detail = ''
+        try {
+            const text = await response.text()
+            const parsed = JSON.parse(text) as { message?: string }
+            if (parsed.message) {
+                detail = `: ${parsed.message}`
+            }
+        } catch {
+            // Ignore
+        }
+
+        if (response.status === 401 || response.status === 403 || response.status === 400) {
+            throw new Error(
+                `Server rejected the request (${response.status} ${response.statusText}${detail}). This usually means your account lacks administrative permissions or your session is invalid.`,
+            )
+        }
+        throw new Error(
+            `Failed to submit level metadata: ${response.status} ${response.statusText}${detail}`,
+        )
+    }
+
+    const result = await response.json()
+    return result as { key: string; hashes: string[] }
+}
+
+export const uploadLevelFile = async (
+    name: string,
+    uploadKey: string,
+    hash: string,
+    gzippedBytes: Buffer,
+    sonolusSession?: string,
+) => {
+    const headers: Record<string, string> = {
+        'Sonolus-Upload-Key': uploadKey,
+    }
+    if (config.apiKey) {
+        headers.Authorization = `Bearer ${config.apiKey}`
+    }
+    if (sonolusSession) {
+        headers['Sonolus-Session'] = sonolusSession
+    }
+
+    const formData = new FormData()
+    const blob = new Blob([gzippedBytes], { type: 'application/octet-stream' })
+    formData.append('files', blob, hash)
+
+    const response = await fetch(`${config.serverUrl}/sonolus/levels/${name}/upload`, {
+        method: 'POST',
+        headers,
+        body: formData,
+        signal: AbortSignal.timeout(config.timeout),
+    })
+
+    if (!response.ok) {
+        let detail = ''
+        try {
+            const text = await response.text()
+            detail = `: ${text}`
+        } catch {
+            // Ignore
+        }
+
+        if (response.status === 401 || response.status === 403 || response.status === 400) {
+            throw new Error(
+                `Server rejected the request (${response.status} ${response.statusText}${detail}). This usually means your account lacks administrative permissions or your session is invalid.`,
+            )
+        }
+        throw new Error(
+            `Failed to upload level file: ${response.status} ${response.statusText}${detail}`,
+        )
+    }
+
+    return true
 }

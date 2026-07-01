@@ -8,14 +8,16 @@ export const linkCommand = {
         .addStringOption((option) =>
             option
                 .setName('sonolus_username')
-                .setDescription('The exact Sonolus username (e.g. Blushing Boo#573281 or blushingboo)')
-                .setRequired(true)
+                .setDescription(
+                    'The exact Sonolus username (e.g. Blushing Boo#573281 or blushingboo)',
+                )
+                .setRequired(true),
         )
         .addUserOption((option) =>
             option
                 .setName('discord_user')
                 .setDescription('The Discord user to link (Admins only)')
-                .setRequired(false)
+                .setRequired(false),
         ),
 
     async execute(interaction: CommandInteraction) {
@@ -30,7 +32,8 @@ export const linkCommand = {
             // Check if user has admin permissions
             if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.ManageGuild)) {
                 await interaction.reply({
-                    content: 'You do not have permission to link other users. You can only link your own account.',
+                    content:
+                        'You do not have permission to link other users. You can only link your own account.',
                     ephemeral: true,
                 })
                 return
