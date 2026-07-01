@@ -1,5 +1,5 @@
 import { LevelData } from '@sonolus/core'
-import { CommandInteraction, SlashCommandBuilder } from 'discord.js'
+import { CommandInteraction, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js'
 import { createHash } from 'node:crypto'
 import { readdirSync } from 'node:fs'
 import path from 'node:path'
@@ -12,6 +12,7 @@ export const changeHpCommand = {
     data: new SlashCommandBuilder()
         .setName('change-hp')
         .setDescription('Download a level, edit the health (life) value, and reupload it')
+        .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
         .addIntegerOption((option) =>
             option.setName('hp').setDescription('New health/life value').setRequired(true),
         )
@@ -24,6 +25,14 @@ export const changeHpCommand = {
 
     async execute(interaction: CommandInteraction) {
         if (!interaction.isChatInputCommand()) return
+
+        if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+            await interaction.reply({
+                content: 'You do not have permission to run this command. Administrators only.',
+                ephemeral: true,
+            })
+            return
+        }
 
         await interaction.deferReply()
 
