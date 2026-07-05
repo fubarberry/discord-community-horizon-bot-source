@@ -4,7 +4,7 @@ import { setTimeout } from 'node:timers/promises'
 import { fetchRecord, fetchReplayData, fetchReplays } from './client.js'
 import { config } from './config.js'
 import { state } from './state.js'
-import { getChannels, mapGrade, sendToChannels } from './utils.js'
+import { getChannels, getLetterScore, sendToChannels } from './utils.js'
 
 export const updateReplays = async (client: Client<true>) => {
     const channels = getChannels(client, config.replayChannels)
@@ -63,7 +63,7 @@ const createAnnouncementEmbed = (
     const embed = new EmbedBuilder().setDescription(
         `### ${properLevelLink}\n` +
             `By: ***${record.player}***\n\n` +
-            `${mapGrade(data.result.grade)} ${data.result.arcadeScore} ${data.result.accuracyScore} | ${data.result.perfect} / ${data.result.great} / ${data.result.good} / ${data.result.miss}`,
+            `${getLetterScore(data.result, data.inputs)} ${data.result.arcadeScore} ${data.result.accuracyScore} | ${data.result.perfect} / ${data.result.great} / ${data.result.good} / ${data.result.miss}`,
     )
 
     if (replay.level.cover.url) {

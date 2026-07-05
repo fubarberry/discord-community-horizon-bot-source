@@ -1,5 +1,5 @@
 import { fetchAllReplaysForLevel, fetchReplayData } from './src/client.js';
-import { mapGrade } from './src/utils.js';
+import { getLetterScore } from './src/utils.js';
 async function run() {
     console.log("Fetching...");
     const replays = await fetchAllReplaysForLevel('coconut-aurora-eclipse-95');
@@ -41,7 +41,7 @@ async function run() {
     });
     sortedBest.forEach((item, idx) => {
         const r = item.data.result;
-        console.log(`${idx + 1}. ${item.user} | ${mapGrade(r.grade)} | ${r.perfect} / ${r.great} / ${r.good} / ${r.miss}`);
+        console.log(`${idx + 1}. ${item.user} | ${getLetterScore(r, item.data.inputs)} | ${r.perfect} / ${r.great} / ${r.good} / ${r.miss}`);
     });
 }
 run().catch(console.error);

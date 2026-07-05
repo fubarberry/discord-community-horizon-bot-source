@@ -1,3 +1,4 @@
+import { GameplayResult, ReplayData } from '@sonolus/core'
 import {
     ChannelType,
     Client,
@@ -155,6 +156,58 @@ export const mapGrade = (grade: string) => {
         default:
             return 'Pass'
     }
+}
+
+export const getLetterScore = (result: GameplayResult, inputs?: ReplayData['inputs']) => {
+    if (result.grade === 'fail') {
+        return 'F'
+    }
+
+    const percentage = result.arcadeScore / 10000
+
+    let perfectPlusCount = 0
+    if (inputs) {
+        for (let i = 0; i < inputs.judgment.length; i++) {
+            if (inputs.judgment[i] === 1 && Math.abs(inputs.accuracy[i] ?? 0) <= 0.033) {
+                perfectPlusCount++
+            }
+        }
+    }
+
+    let grade = 'E'
+    if (result.arcadeScore >= 1000000) {
+        if (inputs && perfectPlusCount === result.totalCount) {
+            grade = 'Z'
+        } else {
+            grade = 'SS'
+        }
+    } else if (percentage >= 97.5) {
+        grade = 'S+'
+    } else if (percentage >= 95) {
+        grade = 'S'
+    } else if (percentage >= 92.5) {
+        grade = 'A+'
+    } else if (percentage >= 90) {
+        grade = 'A'
+    } else if (percentage >= 85) {
+        grade = 'B+'
+    } else if (percentage >= 80) {
+        grade = 'B'
+    } else if (percentage >= 75) {
+        grade = 'C+'
+    } else if (percentage >= 70) {
+        grade = 'C'
+    } else if (percentage >= 65) {
+        grade = 'D+'
+    } else if (percentage >= 60) {
+        grade = 'D'
+    }
+
+    if ((grade === 'S+' || grade === 'SS' || grade === 'Z') && inputs !== undefined) {
+        return `${grade} (${perfectPlusCount}/${result.totalCount})`
+    }
+
+    return grade
 }
 
 export const fetchBytes = async (url: string) => {

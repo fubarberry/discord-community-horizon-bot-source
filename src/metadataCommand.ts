@@ -74,6 +74,9 @@ export const metadataCommand = {
         }
 
         const { item } = details
+        const scoreSystem =
+            (item as { scoreSystem?: string }).scoreSystem ??
+            (details as { scoreSystem?: string }).scoreSystem
 
         const response = await interaction.reply({
             content: [
@@ -84,6 +87,7 @@ export const metadataCommand = {
                 getUseItemText(item.useBackground, 'Background', 'backgrounds'),
                 getUseItemText(item.useEffect, 'Effect', 'effects'),
                 getUseItemText(item.useParticle, 'Particle', 'particles'),
+                `Score System: ${scoreSystem ?? 'Not present'}`,
                 '',
                 getResourceText('Cover', item.cover),
                 getResourceText('BGM', item.bgm),

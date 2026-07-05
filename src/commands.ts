@@ -16,7 +16,7 @@ import { config } from './config.js'
 import { linkCommand } from './linkCommand.js'
 import { metadataCommand } from './metadataCommand.js'
 import { qrCommand } from './qrCommand.js'
-import { mapGrade } from './utils.js'
+import { getLetterScore } from './utils.js'
 
 export const commands = [
     new SlashCommandBuilder()
@@ -155,7 +155,7 @@ const handleChallengeReplays = async (interaction: ChatInputCommandInteraction) 
         let content = ''
         displayed.forEach((item, idx) => {
             const result = item.data.result
-            const grade = mapGrade(result.grade)
+            const grade = getLetterScore(result, item.data.inputs)
             content += `${idx + 1}. ${item.user} | ${grade} | ${result.perfect} / ${result.great} / ${result.good} / ${result.miss}\n`
         })
 
