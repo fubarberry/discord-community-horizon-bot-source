@@ -47,7 +47,7 @@ export const getGradeInfo = (result, inputs) => {
         if (inputs && perfectPlusCount === result.totalCount) {
             grade = 'Z'
             color = '#7700FF'
-        } else if (inputs && perfectPlusCount > result.totalCount * 0.5) {
+        } else if (inputs && perfectPlusCount >= result.totalCount * 0.9) {
             grade = 'SS+'
             color = '#AC00FF'
         } else {
