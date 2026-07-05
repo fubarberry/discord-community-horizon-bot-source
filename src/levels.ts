@@ -243,7 +243,7 @@ export const updateReviewLevels = async (client: Client<true>) => {
                         discordId = await findDiscordUserBySonolusName(channel.guild, level.author)
                         if (discordId) {
                             // Auto-link for future
-                            state.setUserLink(level.author.split('#')[0] ?? level.author, discordId)
+                            state.setUserLink(level.author, discordId)
                         }
                     }
 

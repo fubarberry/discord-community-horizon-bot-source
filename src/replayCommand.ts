@@ -1,3 +1,4 @@
+import { ReplayItem } from '@sonolus/core'
 import { CommandInteraction, EmbedBuilder, SlashCommandBuilder } from 'discord.js'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -19,8 +20,9 @@ export const resolveSonolusUsername = async (query: string): Promise<string | un
     if (match) return match
 
     // 2. Scan recent replays list from server (up to 5 pages)
+    let cursor: string | undefined
     for (let page = 0; page < 5; page++) {
-        const list = await fetchReplaysPage(page)
+        const list = await fetchReplaysPage(cursor)
         if (!list?.items.length) break
 
         for (const item of list.items) {
@@ -28,6 +30,7 @@ export const resolveSonolusUsername = async (query: string): Promise<string | un
                 return item.author
             }
         }
+        cursor = list.cursor
     }
 
     return undefined
@@ -109,7 +112,7 @@ export const replayCommand = {
                 }
 
                 const record = await fetchRecord(details.item)
-                const embed = createAnnouncementEmbed(record, details.item, data)
+                const embed = createAnnouncementEmbed(record, details.item, data, false)
 
                 await interaction.editReply({ embeds: [embed] })
             } catch (error) {
@@ -146,15 +149,32 @@ export const replayCommand = {
         }
 
         try {
-            // Fetch first page of replays filtering by exact username keyword
-            const list = await fetchReplaysPage(0, targetUsername)
-            if (!list?.items.length) {
+            // Fetch matching replays filtering by exact username keyword
+            const items: ReplayItem[] = []
+            let cursor: string | undefined
+            for (let page = 0; page < 15; page++) {
+                const list = await fetchReplaysPage(cursor, targetUsername)
+                if (!list?.items.length) break
+                items.push(...list.items)
+                if (!list.cursor) break
+                cursor = list.cursor
+            }
+
+            if (items.length === 0) {
                 await interaction.editReply(`No replays found for user **${targetUsername}**.`)
                 return
             }
 
+            // Since keyword query results can be returned ascending (oldest first),
+            // sort all retrieved items by their replay ID descending (newest first)
+            const sortedItems = [...items].sort((a, b) => {
+                const idA = +a.name.slice(a.name.lastIndexOf('-') + 1)
+                const idB = +b.name.slice(b.name.lastIndexOf('-') + 1)
+                return idB - idA
+            })
+
             // Get 5 most recent replays
-            const replays = list.items.slice(0, 5)
+            const replays = sortedItems.slice(0, 5)
             const embeds: EmbedBuilder[] = []
 
             for (const replay of replays) {
@@ -162,7 +182,7 @@ export const replayCommand = {
                 if (!data) continue
 
                 const record = await fetchRecord(replay)
-                const embed = createAnnouncementEmbed(record, replay, data)
+                const embed = createAnnouncementEmbed(record, replay, data, false)
                 embeds.push(embed)
             }
 

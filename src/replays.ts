@@ -49,18 +49,17 @@ export const updateReplays = async (client: Client<true>) => {
     }
 }
 
-export const formatStatLine = (label: string, value: number): string => {
-    const totalWidth = 12
-    const valueStr = String(value)
-    const spacesNeeded = totalWidth - label.length - valueStr.length
-    const spaces = ' '.repeat(spacesNeeded > 0 ? spacesNeeded : 1)
-    return ` \`${label}${spaces}${valueStr}\``
+export const formatStatLine = (label: string, value: number, maxDigits: number): string => {
+    const labelPadded = label.padEnd(9, ' ')
+    const valuePadded = String(value).padStart(maxDigits, ' ')
+    return ` \`${labelPadded}${valuePadded}\``
 }
 
 export const createAnnouncementEmbed = (
     record: { rank?: number; player: string } | undefined,
     replay: ReplayItem,
     data: ReplayData,
+    isPersonalBest = true,
 ) => {
     const player = record?.player ?? replay.author
     const rank = record?.rank
@@ -79,23 +78,35 @@ export const createAnnouncementEmbed = (
         }
     }
 
+    const values = [
+        perfectPlusCount,
+        data.result.perfect - perfectPlusCount,
+        data.result.great,
+        data.result.good,
+        badCount,
+        Math.max(0, data.result.miss - badCount),
+    ]
+    const maxDigits = Math.max(...values.map((v) => String(v).length))
+
     const gradeInfo = getGradeInfo(data.result, data.inputs)
 
     // Correction: Link to the replay, not the level.
     const properReplayUrl = `${config.serverUrl}/replays/${replay.name}`
     const properLevelLink = `[[${replay.level.rating}] ${replay.level.title} - ${replay.level.artists}](${properReplayUrl})`
 
+    const authorText = isPersonalBest ? `Personal best by ${player}` : `Replay by ${player}`
+
     const embed = new EmbedBuilder()
-        .setAuthor({ name: `Personal best by ${player}` })
+        .setAuthor({ name: authorText })
         .setDescription(
             `### ${properLevelLink}\n` +
                 `## ${gradeInfo.grade} ${(data.result.arcadeScore / 10000).toFixed(4)}% (Acc: ${(data.result.accuracyScore / 10000).toFixed(4)}%)\n` +
-                `${formatStatLine('Perfect+', perfectPlusCount)}\n` +
-                `${formatStatLine('Perfect', data.result.perfect - perfectPlusCount)}\n` +
-                `${formatStatLine('Great', data.result.great)}\n` +
-                `${formatStatLine('Good', data.result.good)}\n` +
-                `${formatStatLine('Bad', badCount)}\n` +
-                formatStatLine('Miss', Math.max(0, data.result.miss - badCount)),
+                `${formatStatLine('Perfect+', perfectPlusCount, maxDigits)}\n` +
+                `${formatStatLine('Perfect', data.result.perfect - perfectPlusCount, maxDigits)}\n` +
+                `${formatStatLine('Great', data.result.great, maxDigits)}\n` +
+                `${formatStatLine('Good', data.result.good, maxDigits)}\n` +
+                `${formatStatLine('Bad', badCount, maxDigits)}\n` +
+                formatStatLine('Miss', Math.max(0, data.result.miss - badCount), maxDigits),
         )
 
     if (replay.level.cover.url) {

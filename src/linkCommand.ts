@@ -1,4 +1,5 @@
 import { CommandInteraction, PermissionsBitField, SlashCommandBuilder } from 'discord.js'
+import { resolveSonolusUsername } from './replayCommand.js'
 import { state } from './state.js'
 
 export const linkCommand = {
@@ -41,11 +42,15 @@ export const linkCommand = {
             discordId = targetUser.id
         }
 
-        state.setUserLink(sonolusUsername, discordId)
+        await interaction.deferReply({ ephemeral: true })
 
-        await interaction.reply({
-            content: `Successfully linked Sonolus username **${sonolusUsername}** to <@${discordId}>!`,
-            ephemeral: true,
+        const resolvedName = await resolveSonolusUsername(sonolusUsername)
+        const targetName = resolvedName ?? sonolusUsername
+
+        state.setUserLink(targetName, discordId)
+
+        await interaction.editReply({
+            content: `Successfully linked Sonolus username **${targetName}** to <@${discordId}>!`,
         })
     },
 }
