@@ -16,6 +16,7 @@ import { config } from './config.js'
 import { linkCommand } from './linkCommand.js'
 import { metadataCommand } from './metadataCommand.js'
 import { qrCommand } from './qrCommand.js'
+import { replayCommand } from './replayCommand.js'
 import { getLetterScore } from './utils.js'
 
 export const commands = [
@@ -29,6 +30,7 @@ export const commands = [
     linkCommand.data,
     changeHpCommand.data,
     qrCommand.data,
+    replayCommand.data,
 ]
 
 export const registerCommands = async (client: Client<true>) => {
@@ -59,6 +61,8 @@ export const setupInteractionHandler = (client: Client<true>) => {
             await changeHpCommand.execute(interaction)
         } else if (interaction.commandName === 'qr') {
             await qrCommand.execute(interaction)
+        } else if (interaction.commandName === 'replay') {
+            await replayCommand.execute(interaction)
         }
     })
 }

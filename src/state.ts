@@ -143,6 +143,10 @@ export const state = {
         return undefined
     },
 
+    getLinkedUsers: () => {
+        return users
+    },
+
     getUserLink: (sonolusName: string) => {
         return users[sonolusName]
     },

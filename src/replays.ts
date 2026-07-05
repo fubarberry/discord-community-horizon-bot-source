@@ -1,10 +1,10 @@
 import { ReplayData, ReplayItem } from '@sonolus/core'
-import { Client, EmbedBuilder } from 'discord.js'
+import { Client, ColorResolvable, EmbedBuilder } from 'discord.js'
 import { setTimeout } from 'node:timers/promises'
 import { fetchRecord, fetchReplayData, fetchReplays } from './client.js'
 import { config } from './config.js'
 import { state } from './state.js'
-import { getChannels, getLetterScore, sendToChannels } from './utils.js'
+import { getChannels, getGradeInfo, sendToChannels } from './utils.js'
 
 export const updateReplays = async (client: Client<true>) => {
     const channels = getChannels(client, config.replayChannels)
@@ -49,40 +49,75 @@ export const updateReplays = async (client: Client<true>) => {
     }
 }
 
-const createAnnouncementEmbed = (
-    record: { rank: number; player: string },
+export const formatStatLine = (label: string, value: number): string => {
+    const totalWidth = 12
+    const valueStr = String(value)
+    const spacesNeeded = totalWidth - label.length - valueStr.length
+    const spaces = ' '.repeat(spacesNeeded > 0 ? spacesNeeded : 1)
+    return ` \`${label}${spaces}${valueStr}\``
+}
+
+export const createAnnouncementEmbed = (
+    record: { rank?: number; player: string } | undefined,
     replay: ReplayItem,
     data: ReplayData,
 ) => {
-    const rank = record.rank
+    const player = record?.player ?? replay.author
+    const rank = record?.rank
+
+    let perfectPlusCount = 0
+    for (let i = 0; i < data.inputs.judgment.length; i++) {
+        if (data.inputs.judgment[i] === 1 && Math.abs(data.inputs.accuracy[i] ?? 0) <= 0.020) {
+            perfectPlusCount++
+        }
+    }
+
+    let badCount = 0
+    for (const entity of data.entities) {
+        if (entity.data.find((d) => d.name === 'accuracyDiff')) {
+            badCount++
+        }
+    }
+
+    const gradeInfo = getGradeInfo(data.result, data.inputs)
 
     // Correction: Link to the replay, not the level.
     const properReplayUrl = `${config.serverUrl}/replays/${replay.name}`
     const properLevelLink = `[[${replay.level.rating}] ${replay.level.title} - ${replay.level.artists}](${properReplayUrl})`
 
-    const embed = new EmbedBuilder().setDescription(
-        `### ${properLevelLink}\n` +
-            `By: ***${record.player}***\n\n` +
-            `${getLetterScore(data.result, data.inputs)} ${data.result.arcadeScore} ${data.result.accuracyScore} | ${data.result.perfect} / ${data.result.great} / ${data.result.good} / ${data.result.miss}`,
-    )
+    const embed = new EmbedBuilder()
+        .setAuthor({ name: `Personal best by ${player}` })
+        .setDescription(
+            `### ${properLevelLink}\n` +
+                `## ${gradeInfo.grade} ${(data.result.arcadeScore / 10000).toFixed(4)}% (Acc: ${(data.result.accuracyScore / 10000).toFixed(4)}%)\n` +
+                `${formatStatLine('Perfect+', perfectPlusCount)}\n` +
+                `${formatStatLine('Perfect', data.result.perfect - perfectPlusCount)}\n` +
+                `${formatStatLine('Great', data.result.great)}\n` +
+                `${formatStatLine('Good', data.result.good)}\n` +
+                `${formatStatLine('Bad', badCount)}\n` +
+                formatStatLine('Miss', Math.max(0, data.result.miss - badCount)),
+        )
 
     if (replay.level.cover.url) {
         embed.setThumbnail(replay.level.cover.url)
     }
 
-    if (rank === 1) {
-        embed.setTitle(`🥇 *__NEW #1 RECORD__* 🥇`)
-        embed.setColor(0xde9900)
-    } else if (rank === 2) {
-        embed.setTitle(`🥈 *NEW #2 RECORD* 🥈`)
-        embed.setColor(0xa7a7a7)
-    } else if (rank === 3) {
-        embed.setTitle(`🥉 *NEW #3 RECORD* 🥉`)
-        embed.setColor(0xab5000)
+    embed.setColor(gradeInfo.color as ColorResolvable)
+
+    if (rank !== undefined) {
+        if (rank === 1) {
+            embed.setTitle(`🥇 __*NEW #1 RECORD*__ 🥇`)
+        } else if (rank === 2) {
+            embed.setTitle(`🥈 __*NEW #2 RECORD*__ 🥈`)
+        } else if (rank === 3) {
+            embed.setTitle(`🥉 __*NEW #3 RECORD*__ 🥉`)
+        } else {
+            const emojis = ['🎉', '🥳', '🎊']
+            const emoji = emojis[Math.floor(Math.random() * emojis.length)] ?? '🎉'
+            embed.setTitle(`${emoji} __*NEW #${rank} RECORD*__ ${emoji}`)
+        }
     } else {
-        const emojis = ['🎉', '🥳', '🎊']
-        const emoji = emojis[Math.floor(Math.random() * emojis.length)] ?? '🎉'
-        embed.setTitle(`${emoji} NEW #${rank} RECORD ${emoji}`)
+        embed.setTitle(`🎬 __*REPLAY RECORD*__ 🎬`)
     }
 
     return embed

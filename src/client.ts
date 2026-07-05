@@ -59,6 +59,12 @@ export const fetchReplays = async () => {
     return list.items
 }
 
+export const fetchReplaysPage = async (page: number, keywords?: string) => {
+    return sonolusGet<ServerItemList<ReplayItem> & { pageCount?: number }>(
+        `/replays/list?page=${page}` + (keywords ? `&keywords=${encodeURIComponent(keywords)}` : ''),
+    )
+}
+
 export const fetchAllReplaysForLevel = async (levelName: string) => {
     const items: ReplayItem[] = []
 
@@ -98,6 +104,10 @@ export const fetchRecord = async (replay: ReplayItem) => {
 
 export const fetchLevelDetails = async (name: string, sonolusSession?: string) => {
     return sonolusGet<ServerItemDetails<LevelItem>>(`/levels/${name}`, sonolusSession)
+}
+
+export const fetchReplayDetails = async (name: string, sonolusSession?: string) => {
+    return sonolusGet<ServerItemDetails<ReplayItem>>(`/replays/${name}`, sonolusSession)
 }
 
 export const fetchLevelData = async (item: LevelItem) => {
