@@ -151,6 +151,13 @@ export const state = {
         return users[sonolusName]
     },
     setUserLink: (sonolusName: string, discordId: string) => {
+        const updatedUsers: Record<string, string> = {}
+        for (const [name, id] of Object.entries(users)) {
+            if (id !== discordId) {
+                updatedUsers[name] = id
+            }
+        }
+        users = updatedUsers
         users[sonolusName] = discordId
         writeFileSync('./state/users.json', JSON.stringify(users))
     },
