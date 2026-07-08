@@ -11,7 +11,7 @@
     ],
     "chartReviewRole": "...",
     "serverUrl": "https://coconut.sonolus.com/horizon",
-    "leaderboard": "grade-accuracy",
+    "leaderboard": "arcade-accuracy",
     "interval": 30000,
     "timeout": 10000,
     "top": 3,

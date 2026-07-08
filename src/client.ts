@@ -188,8 +188,16 @@ const sonolusGet = async <T>(path: string, sonolusSession?: string) => {
         }
 
         return (await response.json()) as T
-    } catch (error) {
-        console.error(error)
+    } catch (error: unknown) {
+        const err = error as { cause?: { code?: string; message?: string }; name?: string; message?: string }
+        const cause = err.cause
+        if (cause && (cause.code === 'EAI_AGAIN' || cause.code === 'ENOTFOUND' || cause.code === 'ECONNREFUSED' || cause.code === 'ETIMEDOUT' || cause.code === 'ECONNRESET')) {
+            console.warn(`Failed to fetch from Sonolus API (${path}): ${cause.message ?? cause.code}`)
+        } else if (err.name === 'TimeoutError' || err.message?.includes('timeout')) {
+            console.warn(`Timeout error fetching from Sonolus API (${path})`)
+        } else {
+            console.error(`Error fetching from Sonolus API (${path}):`, error)
+        }
     }
 }
 

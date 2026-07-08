@@ -182,7 +182,7 @@ export const getGradeInfo = (result: GameplayResult, inputs?: ReplayData['inputs
     let grade = 'E'
     let color = '#003C7E'
 
-    if (result.arcadeScore >= 1000000) {
+    if (result.perfect === result.totalCount) {
         if (inputs && perfectPlusCount === result.totalCount) {
             grade = 'Z'
             color = '#7700FF'
@@ -252,7 +252,9 @@ export const getLetterScore = (result: GameplayResult, inputs?: ReplayData['inpu
         }
     }
 
-    if ((grade === 'S+' || grade === 'SS' || grade === 'SS+' || grade === 'Z') && inputs !== undefined) {
+    if ((grade === 'SS' || grade === 'SS+' || grade === 'Z') && inputs !== undefined) {
+        return `${grade} (${perfectPlusCount}/${result.perfect})`
+    } else if (grade === 'S+' && inputs !== undefined) {
         return `${grade} (${perfectPlusCount}/${result.totalCount})`
     }
 

@@ -19,8 +19,14 @@ const prepareCover = async (url: string) => {
         if (!response.ok) return null
         const arrayBuffer = await response.arrayBuffer()
         return Buffer.from(arrayBuffer)
-    } catch (e) {
-        console.error(`Error fetching image ${url}:`, e)
+    } catch (e: unknown) {
+        const err = e as { cause?: { code?: string; message?: string } }
+        const cause = err.cause
+        if (cause && (cause.code === 'EAI_AGAIN' || cause.code === 'ENOTFOUND' || cause.code === 'ECONNREFUSED' || cause.code === 'ETIMEDOUT' || cause.code === 'ECONNRESET')) {
+            console.warn(`Error fetching image ${url}: ${cause.message ?? cause.code}`)
+        } else {
+            console.error(`Error fetching image ${url}:`, e)
+        }
         return null
     }
 }

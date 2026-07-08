@@ -37,7 +37,7 @@ A Discord bot designed to share high scores and new level notifications from the
     *   `levelChannels`: Array of Channel IDs to post new levels to.
     *   `replayChannels`: Array of Channel IDs to post high scores to.
     *   `serverUrl`: URL of the Sonolus server (e.g., `https://coconut.sonolus.com/horizon`).
-    *   `leaderboard`: The leaderboard type to track (e.g., `grade-accuracy`).
+    *   `leaderboard`: The leaderboard type to track (e.g., `arcade-accuracy`).
     *   `top` (Optional): Number of top records to track (default: 3). If set to 10, any new score entering the top 10 will trigger a notification.
     *   `interval`: Check interval in milliseconds (default: 30000 = 30 seconds).
 
