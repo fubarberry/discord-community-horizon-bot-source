@@ -78,36 +78,91 @@ export const createAnnouncementEmbed = (
         }
     }
 
-    const values = [
-        perfectPlusCount,
-        data.result.perfect - perfectPlusCount,
-        data.result.great,
-        data.result.good,
-        badCount,
-        Math.max(0, data.result.miss - badCount),
-    ]
-    const maxDigits = Math.max(...values.map((v) => String(v).length))
-
     const gradeInfo = getGradeInfo(data.result, data.inputs)
+    const accStr = (data.result.accuracyScore / 10000).toFixed(4)
 
-    // Correction: Link to the replay, not the level.
+    // Link to the replay, not the level.
     const properReplayUrl = `${config.serverUrl}/replays/${replay.name}`
     const properLevelLink = `[[${replay.level.rating}] ${replay.level.title} - ${replay.level.artists}](${properReplayUrl})`
+
+    const perfectCount = data.result.perfect - perfectPlusCount
+    const missCount = Math.max(0, data.result.miss - badCount)
+
+    let headerLine = ''
+    let subtextLine = ''
+    let statLines: string[] = []
+
+    if (data.result.grade === 'fail') {
+        const arcPct = (data.result.arcadeScore / 10000).toFixed(4)
+        headerLine = `## ${gradeInfo.grade} ${arcPct}%`
+        subtextLine = `-# **╳ Fail** (Acc: ${accStr}%)`
+
+        const values = [perfectPlusCount, perfectCount, data.result.great, data.result.good, badCount, missCount]
+        const maxDigits = Math.max(...values.map((v) => String(v).length))
+
+        statLines = [
+            formatStatLine('Perfect+', perfectPlusCount, maxDigits),
+            formatStatLine('Perfect', perfectCount, maxDigits),
+            formatStatLine('Great', data.result.great, maxDigits),
+            formatStatLine('Good', data.result.good, maxDigits),
+            formatStatLine('Bad', badCount, maxDigits),
+            formatStatLine('Miss', missCount, maxDigits),
+        ]
+    } else if (data.result.perfect === data.result.totalCount) {
+        if (perfectPlusCount === data.result.totalCount) {
+            headerLine = `# ${gradeInfo.grade}`
+            subtextLine = `-# **★ Perfect+ Full Combo** (Acc: ${accStr}%)`
+        } else {
+            const pPlusPct = ((perfectPlusCount / data.result.totalCount) * 100).toFixed(4)
+            headerLine = `## ${gradeInfo.grade} ${pPlusPct}% P+`
+            const starSymbol = gradeInfo.grade === 'SS+' ? '✬' : '✯'
+            subtextLine = `-# **${starSymbol} Perfect Full Combo** (Acc: ${accStr}%)`
+        }
+
+        const values = [perfectPlusCount, perfectCount]
+        const maxDigits = Math.max(...values.map((v) => String(v).length))
+
+        statLines = [
+            formatStatLine('Perfect+', perfectPlusCount, maxDigits),
+            formatStatLine('Perfect', perfectCount, maxDigits),
+        ]
+    } else if (data.result.miss === 0) {
+        const arcPct = (data.result.arcadeScore / 10000).toFixed(4)
+        headerLine = `## ${gradeInfo.grade} ${arcPct}%`
+        subtextLine = `-# **☆ Full Combo** (Acc: ${accStr}%)`
+
+        const values = [perfectPlusCount, perfectCount, data.result.great, data.result.good]
+        const maxDigits = Math.max(...values.map((v) => String(v).length))
+
+        statLines = [
+            formatStatLine('Perfect+', perfectPlusCount, maxDigits),
+            formatStatLine('Perfect', perfectCount, maxDigits),
+            formatStatLine('Great', data.result.great, maxDigits),
+            formatStatLine('Good', data.result.good, maxDigits),
+        ]
+    } else {
+        const arcPct = (data.result.arcadeScore / 10000).toFixed(4)
+        headerLine = `## ${gradeInfo.grade} ${arcPct}%`
+        subtextLine = `-# **◯ Pass** (Acc: ${accStr}%)`
+
+        const values = [perfectPlusCount, perfectCount, data.result.great, data.result.good, badCount, missCount]
+        const maxDigits = Math.max(...values.map((v) => String(v).length))
+
+        statLines = [
+            formatStatLine('Perfect+', perfectPlusCount, maxDigits),
+            formatStatLine('Perfect', perfectCount, maxDigits),
+            formatStatLine('Great', data.result.great, maxDigits),
+            formatStatLine('Good', data.result.good, maxDigits),
+            formatStatLine('Bad', badCount, maxDigits),
+            formatStatLine('Miss', missCount, maxDigits),
+        ]
+    }
 
     const authorText = isPersonalBest ? `Personal best by ${player}` : `Replay by ${player}`
 
     const embed = new EmbedBuilder()
         .setAuthor({ name: authorText })
-        .setDescription(
-            `### ${properLevelLink}\n` +
-                `## ${gradeInfo.grade} ${(data.result.arcadeScore / 10000).toFixed(4)}% (Acc: ${(data.result.accuracyScore / 10000).toFixed(4)}%)\n` +
-                `${formatStatLine('Perfect+', perfectPlusCount, maxDigits)}\n` +
-                `${formatStatLine('Perfect', data.result.perfect - perfectPlusCount, maxDigits)}\n` +
-                `${formatStatLine('Great', data.result.great, maxDigits)}\n` +
-                `${formatStatLine('Good', data.result.good, maxDigits)}\n` +
-                `${formatStatLine('Bad', badCount, maxDigits)}\n` +
-                formatStatLine('Miss', Math.max(0, data.result.miss - badCount), maxDigits),
-        )
+        .setDescription(`### ${properLevelLink}\n${headerLine}\n${subtextLine}\n` + statLines.join('\n'))
 
     if (replay.level.cover.url) {
         embed.setThumbnail(replay.level.cover.url)
