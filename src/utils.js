@@ -34,7 +34,7 @@ export const getGradeInfo = (result, inputs) => {
     let perfectPlusCount = 0
     if (inputs) {
         for (let i = 0; i < inputs.judgment.length; i++) {
-            if (inputs.judgment[i] === 1 && Math.abs(inputs.accuracy[i] ?? 0) <= 0.020) {
+            if (inputs.judgment[i] === 1 && Math.abs(inputs.accuracy[i] ?? 0) <= 0.02) {
                 perfectPlusCount++
             }
         }
@@ -107,7 +107,7 @@ export const getLetterScore = (result, inputs) => {
     let perfectPlusCount = 0
     if (inputs) {
         for (let i = 0; i < inputs.judgment.length; i++) {
-            if (inputs.judgment[i] === 1 && Math.abs(inputs.accuracy[i] ?? 0) <= 0.020) {
+            if (inputs.judgment[i] === 1 && Math.abs(inputs.accuracy[i] ?? 0) <= 0.02) {
                 perfectPlusCount++
             }
         }

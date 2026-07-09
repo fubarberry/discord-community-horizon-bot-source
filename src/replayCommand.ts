@@ -14,9 +14,7 @@ export const resolveSonolusUsername = async (query: string): Promise<string | un
     // 1. Search in linked users database
     const linkedUsers = state.getLinkedUsers()
     const queryLower = query.toLowerCase()
-    const match = Object.keys(linkedUsers).find(
-        (name) => name.toLowerCase().startsWith(queryLower),
-    )
+    const match = Object.keys(linkedUsers).find((name) => name.toLowerCase().startsWith(queryLower))
     if (match) return match
 
     // 2. Scan recent replays list from server (up to 5 pages)
@@ -48,7 +46,10 @@ export const replayCommand = {
                 .setMinValue(1),
         )
         .addStringOption((option) =>
-            option.setName('sonolus_username').setDescription('Sonolus username').setRequired(false),
+            option
+                .setName('sonolus_username')
+                .setDescription('Sonolus username')
+                .setRequired(false),
         )
         .addUserOption((option) =>
             option.setName('discord_user').setDescription('Discord user').setRequired(false),
@@ -64,7 +65,8 @@ export const replayCommand = {
         const optionsCount = [id, sonolusUsername, discordUser].filter((o) => o !== null).length
         if (optionsCount === 0) {
             await interaction.reply({
-                content: 'You must specify either a replay ID, a Sonolus username, or a Discord user.',
+                content:
+                    'You must specify either a replay ID, a Sonolus username, or a Discord user.',
                 ephemeral: true,
             })
             return
@@ -72,7 +74,8 @@ export const replayCommand = {
 
         if (optionsCount > 1) {
             await interaction.reply({
-                content: 'Please specify only one option: either a replay ID, a Sonolus username, or a Discord user.',
+                content:
+                    'Please specify only one option: either a replay ID, a Sonolus username, or a Discord user.',
                 ephemeral: true,
             })
             return
@@ -187,14 +190,18 @@ export const replayCommand = {
             }
 
             if (embeds.length === 0) {
-                await interaction.editReply(`Failed to load replay data for user **${targetUsername}**.`)
+                await interaction.editReply(
+                    `Failed to load replay data for user **${targetUsername}**.`,
+                )
                 return
             }
 
             await interaction.editReply({ embeds })
         } catch (error) {
             console.error(error)
-            await interaction.editReply(`An error occurred while fetching replays for user **${targetUsername}**..`)
+            await interaction.editReply(
+                `An error occurred while fetching replays for user **${targetUsername}**..`,
+            )
         }
     },
 }

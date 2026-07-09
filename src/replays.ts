@@ -66,7 +66,7 @@ export const createAnnouncementEmbed = (
 
     let perfectPlusCount = 0
     for (let i = 0; i < data.inputs.judgment.length; i++) {
-        if (data.inputs.judgment[i] === 1 && Math.abs(data.inputs.accuracy[i] ?? 0) <= 0.020) {
+        if (data.inputs.judgment[i] === 1 && Math.abs(data.inputs.accuracy[i] ?? 0) <= 0.02) {
             perfectPlusCount++
         }
     }
@@ -97,7 +97,14 @@ export const createAnnouncementEmbed = (
         headerLine = `## ${gradeInfo.grade} ${arcPct}%`
         subtextLine = `-# **╳ Fail** <:accuracy:1524441212428484659> ${accStr}%`
 
-        const values = [perfectPlusCount, perfectCount, data.result.great, data.result.good, badCount, missCount]
+        const values = [
+            perfectPlusCount,
+            perfectCount,
+            data.result.great,
+            data.result.good,
+            badCount,
+            missCount,
+        ]
         const maxDigits = Math.max(...values.map((v) => String(v).length))
 
         statLines = [
@@ -145,7 +152,14 @@ export const createAnnouncementEmbed = (
         headerLine = `## ${gradeInfo.grade} ${arcPct}%`
         subtextLine = `-# **◯ Pass** <:accuracy:1524441212428484659> ${accStr}%`
 
-        const values = [perfectPlusCount, perfectCount, data.result.great, data.result.good, badCount, missCount]
+        const values = [
+            perfectPlusCount,
+            perfectCount,
+            data.result.great,
+            data.result.good,
+            badCount,
+            missCount,
+        ]
         const maxDigits = Math.max(...values.map((v) => String(v).length))
 
         statLines = [
@@ -162,7 +176,9 @@ export const createAnnouncementEmbed = (
 
     const embed = new EmbedBuilder()
         .setAuthor({ name: authorText })
-        .setDescription(`### ${properLevelLink}\n${headerLine}\n${subtextLine}\n` + statLines.join('\n'))
+        .setDescription(
+            `### ${properLevelLink}\n${headerLine}\n${subtextLine}\n` + statLines.join('\n'),
+        )
 
     if (replay.level.cover.url) {
         embed.setThumbnail(replay.level.cover.url)

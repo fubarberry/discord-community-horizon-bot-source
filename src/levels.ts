@@ -22,7 +22,14 @@ const prepareCover = async (url: string) => {
     } catch (e: unknown) {
         const err = e as { cause?: { code?: string; message?: string } }
         const cause = err.cause
-        if (cause && (cause.code === 'EAI_AGAIN' || cause.code === 'ENOTFOUND' || cause.code === 'ECONNREFUSED' || cause.code === 'ETIMEDOUT' || cause.code === 'ECONNRESET')) {
+        if (
+            cause &&
+            (cause.code === 'EAI_AGAIN' ||
+                cause.code === 'ENOTFOUND' ||
+                cause.code === 'ECONNREFUSED' ||
+                cause.code === 'ETIMEDOUT' ||
+                cause.code === 'ECONNRESET')
+        ) {
             console.warn(`Error fetching image ${url}: ${cause.message ?? cause.code}`)
         } else {
             console.error(`Error fetching image ${url}:`, e)
@@ -77,9 +84,9 @@ export const updateLevels = async (client: Client<true>) => {
                 const levelUrl = `${config.serverUrl}/levels/${level.name}`
                 const levelLink = `[${level.rating}] ${level.title} - ${level.artists}` // Formatting as per request: [Rating] Title - Artist
 
-                const description = details?.description ?? ''
-                const showLength = !description.toLowerCase().includes('length')
-                const showCombo = !description.toLowerCase().includes('combo')
+                const { cleanedDescription, keywords } = extractKeywords(details?.description ?? '')
+                const showLength = !cleanedDescription.toLowerCase().includes('length')
+                const showCombo = !cleanedDescription.toLowerCase().includes('combo')
 
                 let descriptionText =
                     `### [${levelLink}](${levelUrl})\n` + `By: ***${level.author}***\n`
@@ -91,10 +98,15 @@ export const updateLevels = async (client: Client<true>) => {
                     descriptionText += `Max Combo: ${maxCombo}\n`
                 }
 
-                descriptionText += `\n${description}`
+                if (cleanedDescription) {
+                    descriptionText += `\n${cleanedDescription}`
+                }
 
                 embed.setTitle(`🎉 *NEW CHART RELEASE* 🎉`)
                 embed.setDescription(descriptionText)
+                if (keywords) {
+                    embed.addFields({ name: 'Keywords', value: keywords })
+                }
                 embed.addFields({ name: 'Tags', value: tagList })
 
                 if (level.cover.url) {
@@ -194,9 +206,9 @@ export const updateReviewLevels = async (client: Client<true>) => {
             const levelUrl = `${config.serverUrl}/levels/${level.name}`
             const levelLink = `[${level.rating}] ${level.title} - ${level.artists}` // Formatting as per request: [Rating] Title - Artist
 
-            const description = details?.description ?? ''
-            const showLength = !description.toLowerCase().includes('length')
-            const showCombo = !description.toLowerCase().includes('combo')
+            const { cleanedDescription, keywords } = extractKeywords(details?.description ?? '')
+            const showLength = !cleanedDescription.toLowerCase().includes('length')
+            const showCombo = !cleanedDescription.toLowerCase().includes('combo')
 
             let descriptionText =
                 `### [${levelLink}](${levelUrl})\n` + `By: ***${level.author}***\n`
@@ -208,7 +220,9 @@ export const updateReviewLevels = async (client: Client<true>) => {
                 descriptionText += `Max Combo: ${maxCombo}\n`
             }
 
-            descriptionText += `\n${description}`
+            if (cleanedDescription) {
+                descriptionText += `\n${cleanedDescription}`
+            }
 
             const title = isNew
                 ? `🔍 *NEW CHART IN REVIEW* 🔍`
@@ -221,7 +235,11 @@ export const updateReviewLevels = async (client: Client<true>) => {
                 .setTitle(title)
                 .setColor(color)
                 .setDescription(descriptionText)
-                .addFields({ name: 'Tags', value: tagList })
+
+            if (keywords) {
+                embed.addFields({ name: 'Keywords', value: keywords })
+            }
+            embed.addFields({ name: 'Tags', value: tagList })
 
             const files: AttachmentBuilder[] = []
             if (level.cover.url) {
@@ -372,4 +390,16 @@ const formatDuration = (seconds: number) => {
     const m = Math.floor(seconds / 60)
     const s = Math.floor(seconds % 60)
     return `${m}:${s.toString().padStart(2, '0')}~`
+}
+
+const extractKeywords = (description: string) => {
+    const keywordsRegex = /\s*#KEYWORDS\s*[\r\n]+\s*##:\s*([^\r\n]*)/i
+    const match = keywordsRegex.exec(description)
+    if (match?.[1] !== undefined) {
+        const rawKeywords = match[1].trim()
+        const keywordsList = rawKeywords.split(/\s+/).filter(Boolean).join(', ')
+        const cleanedDescription = description.replace(keywordsRegex, '').trim()
+        return { cleanedDescription, keywords: keywordsList }
+    }
+    return { cleanedDescription: description, keywords: '' }
 }
