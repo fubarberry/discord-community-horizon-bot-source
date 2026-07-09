@@ -95,7 +95,7 @@ export const createAnnouncementEmbed = (
     if (data.result.grade === 'fail') {
         const arcPct = (data.result.arcadeScore / 10000).toFixed(4)
         headerLine = `## ${gradeInfo.grade} ${arcPct}%`
-        subtextLine = `-# **╳ Fail** (Acc: ${accStr}%)`
+        subtextLine = `-# **╳ Fail** <:accuracy:1524441212428484659> ${accStr}%`
 
         const values = [perfectPlusCount, perfectCount, data.result.great, data.result.good, badCount, missCount]
         const maxDigits = Math.max(...values.map((v) => String(v).length))
@@ -111,12 +111,12 @@ export const createAnnouncementEmbed = (
     } else if (data.result.perfect === data.result.totalCount) {
         if (perfectPlusCount === data.result.totalCount) {
             headerLine = `# ${gradeInfo.grade}`
-            subtextLine = `-# **★ Perfect+ Full Combo** (Acc: ${accStr}%)`
+            subtextLine = `-# **★ Perfect+ Full Combo** <:accuracy:1524441212428484659> ${accStr}%`
         } else {
             const pPlusPct = ((perfectPlusCount / data.result.totalCount) * 100).toFixed(4)
             headerLine = `## ${gradeInfo.grade} ${pPlusPct}% P+`
             const starSymbol = gradeInfo.grade === 'SS+' ? '✬' : '✯'
-            subtextLine = `-# **${starSymbol} Perfect Full Combo** (Acc: ${accStr}%)`
+            subtextLine = `-# **${starSymbol} Perfect Full Combo** <:accuracy:1524441212428484659> ${accStr}%`
         }
 
         const values = [perfectPlusCount, perfectCount]
@@ -129,7 +129,7 @@ export const createAnnouncementEmbed = (
     } else if (data.result.miss === 0) {
         const arcPct = (data.result.arcadeScore / 10000).toFixed(4)
         headerLine = `## ${gradeInfo.grade} ${arcPct}%`
-        subtextLine = `-# **☆ Full Combo** (Acc: ${accStr}%)`
+        subtextLine = `-# **☆ Full Combo** <:accuracy:1524441212428484659> ${accStr}%`
 
         const values = [perfectPlusCount, perfectCount, data.result.great, data.result.good]
         const maxDigits = Math.max(...values.map((v) => String(v).length))
@@ -143,7 +143,7 @@ export const createAnnouncementEmbed = (
     } else {
         const arcPct = (data.result.arcadeScore / 10000).toFixed(4)
         headerLine = `## ${gradeInfo.grade} ${arcPct}%`
-        subtextLine = `-# **◯ Pass** (Acc: ${accStr}%)`
+        subtextLine = `-# **◯ Pass** <:accuracy:1524441212428484659> ${accStr}%`
 
         const values = [perfectPlusCount, perfectCount, data.result.great, data.result.good, badCount, missCount]
         const maxDigits = Math.max(...values.map((v) => String(v).length))
