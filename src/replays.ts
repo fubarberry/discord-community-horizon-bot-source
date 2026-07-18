@@ -79,7 +79,7 @@ export const createAnnouncementEmbed = (
     }
 
     const gradeInfo = getGradeInfo(data.result, data.inputs)
-    const accStr = (data.result.accuracyScore / 10000).toFixed(4)
+    const msOffset = ((1000000 - data.result.accuracyScore) / 1000).toFixed(2)
 
     // Link to the replay, not the level.
     const properReplayUrl = `${config.serverUrl}/replays/${replay.name}`
@@ -95,7 +95,7 @@ export const createAnnouncementEmbed = (
     if (data.result.grade === 'fail') {
         const arcPct = (data.result.arcadeScore / 10000).toFixed(4)
         headerLine = `## ${gradeInfo.grade} ${arcPct}%`
-        subtextLine = `-# **╳ Fail** <:accuracy:1524441212428484659> ${accStr}%`
+        subtextLine = `-# **╳ Fail** <:accuracy:1524441212428484659> ${msOffset}ms`
 
         const values = [
             perfectPlusCount,
@@ -118,12 +118,12 @@ export const createAnnouncementEmbed = (
     } else if (data.result.perfect === data.result.totalCount) {
         if (perfectPlusCount === data.result.totalCount) {
             headerLine = `# ${gradeInfo.grade}`
-            subtextLine = `-# **★ Perfect+ Full Combo** <:accuracy:1524441212428484659> ${accStr}%`
+            subtextLine = `-# **★ Perfect+ Full Combo** <:accuracy:1524441212428484659> ${msOffset}ms`
         } else {
             const pPlusPct = ((perfectPlusCount / data.result.totalCount) * 100).toFixed(4)
             headerLine = `## ${gradeInfo.grade} ${pPlusPct}% P+`
             const starSymbol = gradeInfo.grade === 'SS+' ? '✬' : '✯'
-            subtextLine = `-# **${starSymbol} Perfect Full Combo** <:accuracy:1524441212428484659> ${accStr}%`
+            subtextLine = `-# **${starSymbol} Perfect Full Combo** <:accuracy:1524441212428484659> ${msOffset}ms`
         }
 
         const values = [perfectPlusCount, perfectCount]
@@ -136,7 +136,7 @@ export const createAnnouncementEmbed = (
     } else if (data.result.miss === 0) {
         const arcPct = (data.result.arcadeScore / 10000).toFixed(4)
         headerLine = `## ${gradeInfo.grade} ${arcPct}%`
-        subtextLine = `-# **☆ Full Combo** <:accuracy:1524441212428484659> ${accStr}%`
+        subtextLine = `-# **☆ Full Combo** <:accuracy:1524441212428484659> ${msOffset}ms`
 
         const values = [perfectPlusCount, perfectCount, data.result.great, data.result.good]
         const maxDigits = Math.max(...values.map((v) => String(v).length))
@@ -150,7 +150,7 @@ export const createAnnouncementEmbed = (
     } else {
         const arcPct = (data.result.arcadeScore / 10000).toFixed(4)
         headerLine = `## ${gradeInfo.grade} ${arcPct}%`
-        subtextLine = `-# **◯ Pass** <:accuracy:1524441212428484659> ${accStr}%`
+        subtextLine = `-# **◯ Pass** <:accuracy:1524441212428484659> ${msOffset}ms`
 
         const values = [
             perfectPlusCount,
