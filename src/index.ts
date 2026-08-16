@@ -9,12 +9,20 @@ const client = new Client({ intents: [GatewayIntentBits.Guilds] })
 client.once(Events.ClientReady, (client) => {
     console.log('Bot running as', client.user.tag)
 
-    void registerCommands(client)
+    registerCommands(client).catch((err: unknown) => {
+        console.error('[Error] Failed to register slash commands:', err)
+    })
     setupInteractionHandler(client)
 
-    void updateLevels(client)
-    void updateReviewLevels(client)
-    void updateReplays(client)
+    updateLevels(client).catch((err: unknown) => {
+        console.error('[Fatal Error in updateLevels]:', err)
+    })
+    updateReviewLevels(client).catch((err: unknown) => {
+        console.error('[Fatal Error in updateReviewLevels]:', err)
+    })
+    updateReplays(client).catch((err: unknown) => {
+        console.error('[Fatal Error in updateReplays]:', err)
+    })
 })
 
 void client.login(config.token)

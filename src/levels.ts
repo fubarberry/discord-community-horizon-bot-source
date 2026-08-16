@@ -15,7 +15,7 @@ import {
 
 const prepareCover = async (url: string) => {
     try {
-        const response = await fetch(url)
+        const response = await fetch(url, { signal: AbortSignal.timeout(config.timeout) })
         if (!response.ok) return null
         const arrayBuffer = await response.arrayBuffer()
         return Buffer.from(arrayBuffer)
@@ -39,278 +39,318 @@ const prepareCover = async (url: string) => {
 }
 
 export const updateLevels = async (client: Client<true>) => {
-    const channels = getChannels(client, config.levelChannels)
-
     while (true) {
-        await setTimeout(config.interval)
-
-        const levels = await fetchLevels()
-        if (!levels) continue
-
-        for (const level of levels) {
-            if (state.hasLevel(level.name)) continue
-            state.addLevel(level.name)
-
-            const hasSoloTag = level.tags.some((tag) => {
-                if (!tag.title) return false
-                const titleLower = tag.title.toLowerCase()
-                const localizedLower = localize(tag.title).toLowerCase()
-                return (
-                    titleLower === 'solo' ||
-                    localizedLower === 'solo' ||
-                    titleLower === 'tag_solo' ||
-                    localizedLower === 'tag solo'
-                )
-            })
-
-            if (hasSoloTag) {
-                const levelUrl = `${config.serverUrl}/levels/${level.name}`
-                const message = `New [Solo](<${levelUrl}>) Chart Release`
-                await sendToChannels(channels, message)
-            } else {
-                const embed = new EmbedBuilder().setColor(0x00faff)
-                const files: AttachmentBuilder[] = []
-
-                const details = await fetchLevelDetails(level.name)
-                const levelData = await fetchLevelData(level)
-
-                const { maxCombo, duration } = calculateStats(levelData)
-
-                const tagList = level.tags
-                    .slice(3)
-                    .map(({ title }) => localize(title ?? ''))
-                    .join(', ')
-
-                const levelUrl = `${config.serverUrl}/levels/${level.name}`
-                const levelLink = `[${level.rating}] ${level.title} - ${level.artists}` // Formatting as per request: [Rating] Title - Artist
-
-                const { cleanedDescription, keywords } = extractKeywords(details?.description ?? '')
-                const showLength = !cleanedDescription.toLowerCase().includes('length')
-                const showCombo = !cleanedDescription.toLowerCase().includes('combo')
-
-                let descriptionText =
-                    `### [${levelLink}](${levelUrl})\n` + `By: ***${level.author}***\n`
-
-                if (showLength) {
-                    descriptionText += `Length: ${formatDuration(duration)}\n`
-                }
-                if (showCombo) {
-                    descriptionText += `Max Combo: ${maxCombo}\n`
+        console.log('[Levels] Checking for level updates...')
+        const channels = await getChannels(client, config.levelChannels)
+        if (channels.length === 0) {
+            console.warn(
+                '[Levels] Warning: No valid level channels accessible. Skipping level post check.',
+            )
+        } else {
+            const levels = await fetchLevels()
+            if (levels) {
+                const newLevels = levels.filter((l) => !state.hasLevel(l.name))
+                if (newLevels.length > 0) {
+                    console.log(`[Levels] Found ${newLevels.length} new level(s) to post.`)
                 }
 
-                if (cleanedDescription) {
-                    descriptionText += `\n${cleanedDescription}`
-                }
+                for (const level of levels) {
+                    if (state.hasLevel(level.name)) continue
 
-                embed.setTitle(`🎉 *NEW CHART RELEASE* 🎉`)
-                embed.setDescription(descriptionText)
-                if (keywords) {
-                    embed.addFields({ name: 'Keywords', value: keywords })
-                }
-                embed.addFields({ name: 'Tags', value: tagList })
-
-                if (level.cover.url) {
                     try {
-                        const imageBuffer = await prepareCover(level.cover.url)
-                        if (imageBuffer) {
-                            const attachment = new AttachmentBuilder(imageBuffer, {
-                                name: 'cover.png',
-                            })
-                            files.push(attachment)
-                            embed.setImage('attachment://cover.png')
+                        console.log(`[Levels] Processing new level: ${level.name} (${level.title})`)
+                        state.addLevel(level.name)
+
+                        const hasSoloTag = level.tags.some((tag) => {
+                            if (!tag.title) return false
+                            const titleLower = tag.title.toLowerCase()
+                            const localizedLower = localize(tag.title).toLowerCase()
+                            return (
+                                titleLower === 'solo' ||
+                                localizedLower === 'solo' ||
+                                titleLower === 'tag_solo' ||
+                                localizedLower === 'tag solo'
+                            )
+                        })
+
+                        if (hasSoloTag) {
+                            const levelUrl = `${config.serverUrl}/levels/${level.name}`
+                            const message = `New [Solo](<${levelUrl}>) Chart Release`
+                            await sendToChannels(channels, message)
                         } else {
-                            embed.setImage(level.cover.url)
+                            const embed = new EmbedBuilder().setColor(0x00faff)
+                            const files: AttachmentBuilder[] = []
+
+                            const details = await fetchLevelDetails(level.name)
+                            const levelData = await fetchLevelData(level)
+
+                            const { maxCombo, duration } = calculateStats(levelData)
+
+                            const tagList = level.tags
+                                .slice(3)
+                                .map(({ title }) => localize(title ?? ''))
+                                .join(', ')
+
+                            const levelUrl = `${config.serverUrl}/levels/${level.name}`
+                            const levelLink = `[${level.rating}] ${level.title} - ${level.artists}` // Formatting as per request: [Rating] Title - Artist
+
+                            const { cleanedDescription, keywords } = extractKeywords(
+                                details?.description ?? '',
+                            )
+                            const showLength = !cleanedDescription.toLowerCase().includes('length')
+                            const showCombo = !cleanedDescription.toLowerCase().includes('combo')
+
+                            let descriptionText =
+                                `### [${levelLink}](${levelUrl})\n` + `By: ***${level.author}***\n`
+
+                            if (showLength) {
+                                descriptionText += `Length: ${formatDuration(duration)}\n`
+                            }
+                            if (showCombo) {
+                                descriptionText += `Max Combo: ${maxCombo}\n`
+                            }
+
+                            if (cleanedDescription) {
+                                descriptionText += `\n${cleanedDescription}`
+                            }
+
+                            embed.setTitle(`🎉 *NEW CHART RELEASE* 🎉`)
+                            embed.setDescription(descriptionText)
+                            if (keywords) {
+                                embed.addFields({ name: 'Keywords', value: keywords })
+                            }
+                            embed.addFields({ name: 'Tags', value: tagList })
+
+                            if (level.cover.url) {
+                                try {
+                                    const imageBuffer = await prepareCover(level.cover.url)
+                                    if (imageBuffer) {
+                                        const attachment = new AttachmentBuilder(imageBuffer, {
+                                            name: 'cover.png',
+                                        })
+                                        files.push(attachment)
+                                        embed.setImage('attachment://cover.png')
+                                    } else {
+                                        embed.setImage(level.cover.url)
+                                    }
+                                } catch (e) {
+                                    console.error(
+                                        'Failed to fetch image buffer, falling back to original url',
+                                        e,
+                                    )
+                                    embed.setImage(level.cover.url)
+                                }
+                            }
+
+                            await sendToChannels(channels, { embeds: [embed], files })
                         }
-                    } catch (e) {
-                        console.error(
-                            'Failed to fetch image buffer, falling back to original url',
-                            e,
-                        )
-                        embed.setImage(level.cover.url)
+                        console.log(`[Levels] Successfully posted level: ${level.name}`)
+                    } catch (error) {
+                        console.error(`Failed to process level ${level.name}:`, error)
                     }
                 }
-
-                await sendToChannels(channels, { embeds: [embed], files })
             }
         }
+        console.log(`[Levels] Check complete. Next check in ${config.interval / 1000}s.`)
+        await setTimeout(config.interval)
     }
 }
 
 export const updateReviewLevels = async (client: Client<true>) => {
-    const channels = await getForumChannels(client, config.reviewChannels)
-
     while (true) {
-        await setTimeout(config.interval)
+        console.log('[ReviewLevels] Checking for review level updates...')
+        const channels = await getForumChannels(client, config.reviewChannels)
+        if (channels.length === 0) {
+            console.warn(
+                '[ReviewLevels] Warning: No valid review forum channels accessible. Skipping check.',
+            )
+        } else {
+            const levels = await fetchAllReviewLevels()
+            if (levels) {
+                // Sync state: mark review levels that are no longer in reviewing queue as inactive and archive their threads
+                const currentLevelNames = new Set(levels.map((l) => l.name))
+                for (const trackedName of state.getReviewLevels()) {
+                    const currentState = state.getReviewLevelState(trackedName)
+                    if (currentState.active !== false && !currentLevelNames.has(trackedName)) {
+                        currentState.active = false
+                        state.setReviewLevelState(trackedName, currentState)
 
-        const levels = await fetchAllReviewLevels()
-        if (!levels) continue
+                        for (const channel of channels) {
+                            const threadId = currentState.threads[channel.id]
+                            if (threadId) {
+                                try {
+                                    const thread = await getForumThread(channel, threadId)
+                                    if (thread && !thread.archived) {
+                                        await thread.setArchived(true)
+                                    }
+                                } catch (e) {
+                                    console.error(
+                                        `Failed to archive thread ${threadId} for level ${trackedName}:`,
+                                        e,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
 
-        // Sync state: mark review levels that are no longer in reviewing queue as inactive and archive their threads
-        const currentLevelNames = new Set(levels.map((l) => l.name))
-        for (const trackedName of state.getReviewLevels()) {
-            const currentState = state.getReviewLevelState(trackedName)
-            if (currentState.active !== false && !currentLevelNames.has(trackedName)) {
-                currentState.active = false
-                state.setReviewLevelState(trackedName, currentState)
+                for (const level of levels) {
+                    const hasSoloTag = level.tags.some((tag) => {
+                        if (!tag.title) return false
+                        const titleLower = tag.title.toLowerCase()
+                        const localizedLower = localize(tag.title).toLowerCase()
+                        return (
+                            titleLower === 'solo' ||
+                            localizedLower === 'solo' ||
+                            titleLower === 'tag_solo' ||
+                            localizedLower === 'tag solo'
+                        )
+                    })
+                    if (hasSoloTag) continue
 
-                for (const channel of channels) {
-                    const threadId = currentState.threads[channel.id]
-                    if (threadId) {
+                    const hash = level.data.hash ?? ''
+                    const currentState = state.getReviewLevelState(level.name)
+                    const isNew = !currentState.hash
+                    const isReupload = !isNew && !currentState.active
+
+                    if (state.hasReviewLevel(level.name, hash)) continue
+
+                    const details = await fetchLevelDetails(level.name)
+                    const levelData = await fetchLevelData(level)
+
+                    const { maxCombo, duration } = calculateStats(levelData)
+
+                    const tagList = level.tags
+                        .slice(3)
+                        .map(({ title }) => localize(title ?? ''))
+                        .join(', ')
+
+                    const levelUrl = `${config.serverUrl}/levels/${level.name}`
+                    const levelLink = `[${level.rating}] ${level.title} - ${level.artists}` // Formatting as per request: [Rating] Title - Artist
+
+                    const { cleanedDescription, keywords } = extractKeywords(
+                        details?.description ?? '',
+                    )
+                    const showLength = !cleanedDescription.toLowerCase().includes('length')
+                    const showCombo = !cleanedDescription.toLowerCase().includes('combo')
+
+                    let descriptionText =
+                        `### [${levelLink}](${levelUrl})\n` + `By: ***${level.author}***\n`
+
+                    if (showLength) {
+                        descriptionText += `Length: ${formatDuration(duration)}\n`
+                    }
+                    if (showCombo) {
+                        descriptionText += `Max Combo: ${maxCombo}\n`
+                    }
+
+                    if (cleanedDescription) {
+                        descriptionText += `\n${cleanedDescription}`
+                    }
+
+                    const title = isNew
+                        ? `🔍 *NEW CHART IN REVIEW* 🔍`
+                        : isReupload
+                          ? `🔄 *CHART REUPLOADED* 🔄`
+                          : `🔄 *CHART UPDATED* 🔄`
+                    const color = isNew ? 0xffaa00 : isReupload ? 0xffaa00 : 0x00ffaa
+
+                    const embed = new EmbedBuilder()
+                        .setTitle(title)
+                        .setColor(color)
+                        .setDescription(descriptionText)
+
+                    if (keywords) {
+                        embed.addFields({ name: 'Keywords', value: keywords })
+                    }
+                    embed.addFields({ name: 'Tags', value: tagList })
+
+                    const files: AttachmentBuilder[] = []
+                    if (level.cover.url) {
                         try {
-                            const thread = await getForumThread(channel, threadId)
-                            if (thread && !thread.archived) {
-                                await thread.setArchived(true)
+                            const imageBuffer = await prepareCover(level.cover.url)
+                            if (imageBuffer) {
+                                const attachment = new AttachmentBuilder(imageBuffer, {
+                                    name: 'cover.png',
+                                })
+                                files.push(attachment)
+                                embed.setImage('attachment://cover.png')
+                            } else {
+                                embed.setImage(level.cover.url)
                             }
                         } catch (e) {
                             console.error(
-                                `Failed to archive thread ${threadId} for level ${trackedName}:`,
+                                'Failed to fetch image buffer, falling back to original url',
                                 e,
                             )
-                        }
-                    }
-                }
-            }
-        }
-
-        for (const level of levels) {
-            const hasSoloTag = level.tags.some((tag) => {
-                if (!tag.title) return false
-                const titleLower = tag.title.toLowerCase()
-                const localizedLower = localize(tag.title).toLowerCase()
-                return (
-                    titleLower === 'solo' ||
-                    localizedLower === 'solo' ||
-                    titleLower === 'tag_solo' ||
-                    localizedLower === 'tag solo'
-                )
-            })
-            if (hasSoloTag) continue
-
-            const hash = level.data.hash ?? ''
-            const currentState = state.getReviewLevelState(level.name)
-            const isNew = !currentState.hash
-            const isReupload = !isNew && !currentState.active
-
-            if (state.hasReviewLevel(level.name, hash)) continue
-
-            const details = await fetchLevelDetails(level.name)
-            const levelData = await fetchLevelData(level)
-
-            const { maxCombo, duration } = calculateStats(levelData)
-
-            const tagList = level.tags
-                .slice(3)
-                .map(({ title }) => localize(title ?? ''))
-                .join(', ')
-
-            const levelUrl = `${config.serverUrl}/levels/${level.name}`
-            const levelLink = `[${level.rating}] ${level.title} - ${level.artists}` // Formatting as per request: [Rating] Title - Artist
-
-            const { cleanedDescription, keywords } = extractKeywords(details?.description ?? '')
-            const showLength = !cleanedDescription.toLowerCase().includes('length')
-            const showCombo = !cleanedDescription.toLowerCase().includes('combo')
-
-            let descriptionText =
-                `### [${levelLink}](${levelUrl})\n` + `By: ***${level.author}***\n`
-
-            if (showLength) {
-                descriptionText += `Length: ${formatDuration(duration)}\n`
-            }
-            if (showCombo) {
-                descriptionText += `Max Combo: ${maxCombo}\n`
-            }
-
-            if (cleanedDescription) {
-                descriptionText += `\n${cleanedDescription}`
-            }
-
-            const title = isNew
-                ? `🔍 *NEW CHART IN REVIEW* 🔍`
-                : isReupload
-                  ? `🔄 *CHART REUPLOADED* 🔄`
-                  : `🔄 *CHART UPDATED* 🔄`
-            const color = isNew ? 0xffaa00 : isReupload ? 0xffaa00 : 0x00ffaa
-
-            const embed = new EmbedBuilder()
-                .setTitle(title)
-                .setColor(color)
-                .setDescription(descriptionText)
-
-            if (keywords) {
-                embed.addFields({ name: 'Keywords', value: keywords })
-            }
-            embed.addFields({ name: 'Tags', value: tagList })
-
-            const files: AttachmentBuilder[] = []
-            if (level.cover.url) {
-                try {
-                    const imageBuffer = await prepareCover(level.cover.url)
-                    if (imageBuffer) {
-                        const attachment = new AttachmentBuilder(imageBuffer, { name: 'cover.png' })
-                        files.push(attachment)
-                        embed.setImage('attachment://cover.png')
-                    } else {
-                        embed.setImage(level.cover.url)
-                    }
-                } catch (e) {
-                    console.error('Failed to fetch image buffer, falling back to original url', e)
-                    embed.setImage(level.cover.url)
-                }
-            }
-
-            for (const channel of channels) {
-                try {
-                    let discordId =
-                        state.getUserLink(level.author) ??
-                        state.getUserLink(level.author.split('#')[0] ?? level.author)
-                    if (!discordId) {
-                        discordId = await findDiscordUserBySonolusName(channel.guild, level.author)
-                        if (discordId) {
-                            // Auto-link for future
-                            state.setUserLink(level.author, discordId)
+                            embed.setImage(level.cover.url)
                         }
                     }
 
-                    let messageContent = ''
-                    if (discordId) {
-                        messageContent = `Level by <@${discordId}>`
-                    } else {
-                        messageContent = `*Unlinked User: Please use \`/link\` to link your Discord account to your Sonolus username (${level.author}) to be notified!*`
-                    }
-
-                    const threadId = currentState.threads[channel.id]
-                    if (threadId) {
-                        const thread = await getForumThread(channel, threadId)
-                        if (thread) {
-                            if (thread.archived) {
-                                await thread.setArchived(false)
-                                await thread.send({ content: 'Level re-uploaded/updated.' })
+                    for (const channel of channels) {
+                        try {
+                            let discordId =
+                                state.getUserLink(level.author) ??
+                                state.getUserLink(level.author.split('#')[0] ?? level.author)
+                            if (!discordId) {
+                                discordId = await findDiscordUserBySonolusName(
+                                    channel.guild,
+                                    level.author,
+                                )
+                                if (discordId) {
+                                    // Auto-link for future
+                                    state.setUserLink(level.author, discordId)
+                                }
                             }
-                            await thread.send({ content: messageContent, embeds: [embed], files })
-                            continue
+
+                            let messageContent = ''
+                            if (discordId) {
+                                messageContent = `Level by <@${discordId}>`
+                            } else {
+                                messageContent = `*Unlinked User: Please use \`/link\` to link your Discord account to your Sonolus username (${level.author}) to be notified!*`
+                            }
+
+                            const threadId = currentState.threads[channel.id]
+                            if (threadId) {
+                                const thread = await getForumThread(channel, threadId)
+                                if (thread) {
+                                    if (thread.archived) {
+                                        await thread.setArchived(false)
+                                        await thread.send({ content: 'Level re-uploaded/updated.' })
+                                    }
+                                    await thread.send({
+                                        content: messageContent,
+                                        embeds: [embed],
+                                        files,
+                                    })
+                                    continue
+                                }
+                            }
+
+                            const threadName = `${level.title} - ${level.artists}`.slice(0, 100)
+                            let initialMessageContent = messageContent
+                            if (config.chartReviewRole && config.chartReviewRole !== '...') {
+                                initialMessageContent =
+                                    `<@&${config.chartReviewRole}> ${initialMessageContent}`.trim()
+                            }
+                            const thread = await channel.threads.create({
+                                name: threadName,
+                                message: { content: initialMessageContent, embeds: [embed], files },
+                            })
+                            currentState.threads[channel.id] = thread.id
+                        } catch (e) {
+                            console.error('Failed to post to review forum thread:', e)
                         }
                     }
 
-                    const threadName = `${level.title} - ${level.artists}`.slice(0, 100)
-                    let initialMessageContent = messageContent
-                    if (config.chartReviewRole && config.chartReviewRole !== '...') {
-                        initialMessageContent =
-                            `<@&${config.chartReviewRole}> ${initialMessageContent}`.trim()
-                    }
-                    const thread = await channel.threads.create({
-                        name: threadName,
-                        message: { content: initialMessageContent, embeds: [embed], files },
-                    })
-                    currentState.threads[channel.id] = thread.id
-                } catch (e) {
-                    console.error('Failed to post to review forum thread:', e)
+                    currentState.hash = hash
+                    currentState.active = true
+                    state.setReviewLevelState(level.name, currentState)
                 }
             }
-
-            currentState.hash = hash
-            currentState.active = true
-            state.setReviewLevelState(level.name, currentState)
         }
+        console.log(`[ReviewLevels] Check complete. Next check in ${config.interval / 1000}s.`)
+        await setTimeout(config.interval)
     }
 }
 

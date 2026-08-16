@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import { changeHpCommand } from './changeHpCommand.js'
 import { fetchAllReplaysForLevel, fetchLevelDetails, fetchReplayData } from './client.js'
 import { config } from './config.js'
+import { fixTagsCommand } from './fixTagsCommand.js'
 import { linkCommand } from './linkCommand.js'
 import { metadataCommand } from './metadataCommand.js'
 import { qrCommand } from './qrCommand.js'
@@ -31,6 +32,7 @@ export const commands = [
     changeHpCommand.data,
     qrCommand.data,
     replayCommand.data,
+    fixTagsCommand.data,
 ]
 
 export const registerCommands = async (client: Client<true>) => {
@@ -63,6 +65,8 @@ export const setupInteractionHandler = (client: Client<true>) => {
             await qrCommand.execute(interaction)
         } else if (interaction.commandName === 'replay') {
             await replayCommand.execute(interaction)
+        } else if (interaction.commandName === 'fixtags') {
+            await fixTagsCommand.execute(interaction)
         }
     })
 }

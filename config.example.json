@@ -16,5 +16,25 @@
     "timeout": 10000,
     "top": 3,
     "ffprobe": "ffprobe",
-    "apiKey": "..."
+    "apiKey": "...",
+    "tagGroups": [
+        ["Vanilla", "Chocolate"],
+        ["Solo"],
+        ["Full Hands Required"],
+        ["Vertical Flicks"],
+        ["Custom Speed", "Speed Gimmick"],
+        ["Holdbreak"],
+        ["Anarchy"],
+        ["Meme"],
+        ["<1 Minute", ">4 Minutes"],
+        ["Full Version", "Cut Version", "Extended Version"],
+        ["OP Frenzy"]
+    ],
+    "tagSubstitutions": {
+        "CutVersion": "Cut Version",
+        "FullVersion": "Full Version",
+        "ExtendedVersion": "Extended Version",
+        "Tag Solo": "Solo",
+        "tag_solo": "Solo"
+    }
 }

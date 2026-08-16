@@ -18,25 +18,36 @@ declare global {
     }
 }
 
-export const getChannels = (client: Client<true>, channels: string[]) =>
-    channels.map((id) => {
-        const channel = client.channels.cache.get(id)
-        if (!channel?.isSendable()) throw new Error(`Channel ${id} is not sendable`)
-
-        return channel
-    })
+export const getChannels = async (client: Client<true>, channels: string[]) => {
+    const validChannels: SendableChannels[] = []
+    for (const id of channels) {
+        let channel = client.channels.cache.get(id)
+        channel ??= (await client.channels.fetch(id).catch(() => null)) ?? undefined
+        if (channel?.isSendable()) {
+            validChannels.push(channel)
+        } else {
+            console.error(
+                `[Channel Error] Level channel "${id}" could not be loaded or bot lacks permission to send messages in it. Please check config and bot permissions in Discord.`,
+            )
+        }
+    }
+    return validChannels
+}
 
 export const getForumChannels = async (client: Client<true>, channels: string[]) => {
-    const fetched = await Promise.all(
-        channels.map(async (id) => {
-            let channel = client.channels.cache.get(id)
-            channel ??= (await client.channels.fetch(id).catch(() => null)) ?? undefined
-            if (channel?.type !== ChannelType.GuildForum)
-                throw new Error(`Channel ${id} is not a forum`)
-            return channel
-        }),
-    )
-    return fetched
+    const validChannels: ForumChannel[] = []
+    for (const id of channels) {
+        let channel = client.channels.cache.get(id)
+        channel ??= (await client.channels.fetch(id).catch(() => null)) ?? undefined
+        if (channel?.type === ChannelType.GuildForum) {
+            validChannels.push(channel)
+        } else {
+            console.error(
+                `[Channel Error] Review forum channel "${id}" could not be loaded or is not a Guild Forum channel. Please check config and bot permissions in Discord.`,
+            )
+        }
+    }
+    return validChannels
 }
 
 export const getForumThread = async (channel: ForumChannel, id: string) => {
@@ -47,34 +58,40 @@ export const getForumThread = async (channel: ForumChannel, id: string) => {
     }
 }
 
+const userSearchCache = new Map<string, { id?: string; timestamp: number }>()
+
 export const findDiscordUserBySonolusName = async (guild: Guild, sonolusName: string) => {
-    const baseName = sonolusName.split('#')[0] ?? sonolusName
+    const cacheKey = `${guild.id}:${sonolusName.toLowerCase().trim()}`
+    const cached = userSearchCache.get(cacheKey)
+    if (cached && Date.now() - cached.timestamp < 10 * 60 * 1000) {
+        return cached.id
+    }
+
+    const rawBase = sonolusName.split('#')[0] ?? sonolusName
+    const parsedBase = rawBase.split(/\b(feat|ft|with|&|\(|,)\b/i)[0]?.trim()
+    const baseName = parsedBase && parsedBase.length > 0 ? parsedBase : rawBase
     const normalized = baseName.toLowerCase().replace(/[^a-z0-9]/g, '')
 
-    if (!normalized) return undefined
+    if (!normalized) {
+        userSearchCache.set(cacheKey, { id: undefined, timestamp: Date.now() })
+        return undefined
+    }
 
-    // Generate multiple queries to try fetching the member from Discord's search.
-    // e.g. for "Mama Madara", queries might include "Mama Madara", "mamamadara", "Mama", "Madara".
     const queries = new Set<string>()
     queries.add(baseName)
-    if (normalized.length >= 2) {
+    if (normalized.length >= 2 && normalized !== baseName.toLowerCase()) {
         queries.add(normalized)
     }
-    const words = baseName
-        .split(/[\s_\-#]+/)
-        .map((w) => w.trim())
-        .filter((w) => w.length >= 2)
-    for (const word of words) {
-        queries.add(word)
-    }
 
-    const activeQueries = Array.from(queries).filter((q) => q.trim().length > 0)
+    const activeQueries = Array.from(queries)
+        .filter((q) => q.trim().length > 0)
+        .slice(0, 2)
 
     try {
         const memberMaps = await Promise.all(
             activeQueries.map((q) =>
                 guild.members
-                    .fetch({ query: q, limit: 100 })
+                    .fetch({ query: q, limit: 50 })
                     .catch(() => new Map<string, GuildMember>()),
             ),
         )
@@ -106,7 +123,7 @@ export const findDiscordUserBySonolusName = async (guild: Guild, sonolusName: st
                 }
             }
 
-            // Tier 2: Substring match (either one contains the other, but make sure they're not too short)
+            // Tier 2: Substring match
             if (score === 0) {
                 for (const name of names) {
                     if (name.length >= 3 && normalized.length >= 3) {
@@ -124,13 +141,23 @@ export const findDiscordUserBySonolusName = async (guild: Guild, sonolusName: st
             }
         }
 
-        if (bestMember) {
-            return bestMember.user.id
+        const resultId = bestMember?.user.id
+        userSearchCache.set(cacheKey, { id: resultId, timestamp: Date.now() })
+        if (resultId && bestMember) {
+            console.log(
+                `[findDiscordUser] Matched "${sonolusName}" -> <@${resultId}> (${bestMember.user.tag})`,
+            )
+        } else {
+            console.log(
+                `[findDiscordUser] No Discord member found for "${sonolusName}" (cached for 10m)`,
+            )
         }
+        return resultId
     } catch (e) {
         console.error('Failed to fetch guild members for fuzzy matching', e)
     }
 
+    userSearchCache.set(cacheKey, { id: undefined, timestamp: Date.now() })
     return undefined
 }
 

@@ -7,45 +7,54 @@ import { state } from './state.js'
 import { getChannels, getGradeInfo, sendToChannels } from './utils.js'
 
 export const updateReplays = async (client: Client<true>) => {
-    const channels = getChannels(client, config.replayChannels)
-
     while (true) {
-        await setTimeout(config.interval)
-
-        const replays = await fetchReplays()
-        if (!replays) continue
-
-        const newReplays = replays
-            .map((replay) => ({
-                id: +replay.name.slice(replay.name.lastIndexOf('-') + 1),
-                replay,
-            }))
-            .filter(({ id }) => id > state.replay)
-        if (!newReplays.length) continue
-
-        state.replay = Math.max(...newReplays.map(({ id }) => id))
-
-        for (const { replay } of newReplays) {
-            if (replay.subtitle.startsWith('F ')) continue
-
-            if (!replay.level.tags.some(({ icon }) => icon === 'heartHollow')) continue
-
-            const record = await fetchRecord(replay)
-            if (!record?.player) continue
-
-            const replayData = await fetchReplayData(replay)
-            if (!replayData) continue
-
-            await sendToChannels(channels, {
-                embeds: [
-                    createAnnouncementEmbed(
-                        record as { rank: number; player: string },
+        console.log('[Replays] Checking for replay updates...')
+        const channels = await getChannels(client, config.replayChannels)
+        if (channels.length === 0) {
+            console.warn(
+                '[Replays] Warning: No valid replay channels accessible. Skipping replay check.',
+            )
+        } else {
+            const replays = await fetchReplays()
+            if (replays) {
+                const newReplays = replays
+                    .map((replay) => ({
+                        id: +replay.name.slice(replay.name.lastIndexOf('-') + 1),
                         replay,
-                        replayData,
-                    ),
-                ],
-            })
+                    }))
+                    .filter(({ id }) => id > state.replay)
+
+                if (newReplays.length) {
+                    console.log(`[Replays] Found ${newReplays.length} new replay(s) to process.`)
+                    state.replay = Math.max(...newReplays.map(({ id }) => id))
+
+                    for (const { replay } of newReplays) {
+                        if (replay.subtitle.startsWith('F ')) continue
+
+                        if (!replay.level.tags.some(({ icon }) => icon === 'heartHollow')) continue
+
+                        const record = await fetchRecord(replay)
+                        if (!record?.player) continue
+
+                        const replayData = await fetchReplayData(replay)
+                        if (!replayData) continue
+                        await sendToChannels(channels, {
+                            embeds: [
+                                createAnnouncementEmbed(
+                                    record as { rank: number; player: string },
+                                    replay,
+                                    replayData,
+                                ),
+                            ],
+                        })
+                        console.log(`[Replays] Successfully posted replay: ${replay.name}`)
+                    }
+                }
+            }
         }
+
+        console.log(`[Replays] Check complete. Next check in ${config.interval / 1000}s.`)
+        await setTimeout(config.interval)
     }
 }
 

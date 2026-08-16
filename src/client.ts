@@ -214,7 +214,12 @@ const sonolusGet = async <T>(path: string, sonolusSession?: string) => {
     }
 }
 
-export const submitLevel = async (name: string, values: string, sonolusSession?: string) => {
+export const submitLevel = async (
+    name: string,
+    values: string,
+    sonolusSession?: string,
+    actionPath?: string,
+) => {
     const headers: Record<string, string> = {
         'Content-Type': 'application/json',
     }
@@ -225,7 +230,13 @@ export const submitLevel = async (name: string, values: string, sonolusSession?:
         headers['Sonolus-Session'] = sonolusSession
     }
 
-    const response = await fetch(`${config.serverUrl}/sonolus/levels/${name}/submit`, {
+    const endpoint = actionPath
+        ? actionPath.startsWith('/sonolus')
+            ? `${config.serverUrl}${actionPath}`
+            : `${config.serverUrl}/sonolus${actionPath.startsWith('/') ? '' : '/'}${actionPath}`
+        : `${config.serverUrl}/sonolus/levels/${name}/submit`
+
+    const response = await fetch(endpoint, {
         method: 'POST',
         headers,
         body: JSON.stringify({ values }),
@@ -236,9 +247,11 @@ export const submitLevel = async (name: string, values: string, sonolusSession?:
         let detail = ''
         try {
             const text = await response.text()
-            const parsed = JSON.parse(text) as { message?: string }
-            if (parsed.message) {
-                detail = `: ${parsed.message}`
+            try {
+                const parsed = JSON.parse(text) as { message?: string }
+                detail = parsed.message ? `: ${parsed.message}` : `: ${text}`
+            } catch {
+                detail = `: ${text}`
             }
         } catch {
             // Ignore
@@ -246,7 +259,7 @@ export const submitLevel = async (name: string, values: string, sonolusSession?:
 
         if (response.status === 401 || response.status === 403 || response.status === 400) {
             throw new Error(
-                `Server rejected the request (${response.status} ${response.statusText}${detail}). This usually means your account lacks administrative permissions or your session is invalid.`,
+                `Server rejected the request (${response.status} ${response.statusText}${detail}).`,
             )
         }
         throw new Error(
