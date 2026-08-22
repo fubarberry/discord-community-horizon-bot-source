@@ -16,15 +16,20 @@ import { execute } from './utils.js'
 export const fixBitrateCommand = {
     data: new SlashCommandBuilder()
         .setName('fixbitrate')
-        .setDescription(
-            'Convert level audio file to CBR (192k) to fix playback issues on Samsung devices and reupload it',
-        )
+        .setDescription('Convert level audio to CBR (192k or 320k) and reupload to server')
         .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
         .addStringOption((option) =>
             option
                 .setName('id')
                 .setDescription('The ID of the level (not required inside a review thread)')
                 .setRequired(false),
+        )
+        .addStringOption((option) =>
+            option
+                .setName('bitrate')
+                .setDescription('Target audio bitrate encoding (default: 192k)')
+                .setRequired(false)
+                .addChoices({ name: '192k', value: '192k' }, { name: '320k', value: '320k' }),
         ),
 
     async execute(interaction: CommandInteraction) {
@@ -41,6 +46,8 @@ export const fixBitrateCommand = {
         await interaction.deferReply()
 
         const rawId = interaction.options.getString('id', false)
+        const rawBitrate = interaction.options.getString('bitrate', false)
+        const targetBitrate = rawBitrate === '320k' ? '320k' : '192k'
 
         let levelName = ''
         if (rawId) {
@@ -76,7 +83,7 @@ export const fixBitrateCommand = {
         if (!sonolusSession) return
 
         await interaction.editReply({
-            content: `Authenticated successfully! Processing audio bitrate conversion for level **${levelName}**...`,
+            content: `Authenticated successfully! Processing audio bitrate conversion (${targetBitrate} CBR) for level **${levelName}**...`,
             embeds: [],
             files: [],
         })
@@ -126,9 +133,9 @@ export const fixBitrateCommand = {
             await mkdir('tmp', { recursive: true })
             await writeFile(inputPath, bgmBuffer)
 
-            // 3. Convert audio to CBR using throttled ffmpeg settings
+            // 3. Convert audio to CBR using throttled ffmpeg settings and chosen bitrate
             await interaction.editReply(
-                `Converting audio to 192k CBR for **${item.title}**... This may take a while to complete.`,
+                `Converting audio to ${targetBitrate} CBR for **${item.title}**... This may take a while to complete.`,
             )
 
             const { success, data } = await execute([
@@ -142,7 +149,7 @@ export const fixBitrateCommand = {
                 '-threads',
                 '1',
                 '-b:a',
-                '192k',
+                targetBitrate,
                 outputPath,
             ])
 
@@ -197,7 +204,7 @@ export const fixBitrateCommand = {
             const attachment = new AttachmentBuilder(outputBuffer, { name: attachmentName })
 
             await interaction.editReply({
-                content: `🎵 **Audio Bitrate Fix Complete!**\nLevel: **${item.title}** (\`${levelName}\`)\nAudio file has been successfully converted to 192k CBR and updated on the server.\nAttached below is the converted audio file.`,
+                content: `🎵 **Audio Bitrate Fix Complete!**\nLevel: **${item.title}** (\`${levelName}\`)\nAudio file has been successfully converted to ${targetBitrate} CBR and updated on the server.\nAttached below is the converted audio file.`,
                 embeds: [],
                 files: [attachment],
             })
