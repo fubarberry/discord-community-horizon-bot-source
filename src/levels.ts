@@ -1,4 +1,4 @@
-import { LevelData } from '@sonolus/core'
+import { LevelData, LevelItem, ServerItemDetails } from '@sonolus/core'
 import { AttachmentBuilder, Client, EmbedBuilder } from 'discord.js'
 import { setTimeout } from 'node:timers/promises'
 import { fetchAllReviewLevels, fetchLevelData, fetchLevelDetails, fetchLevels } from './client.js'
@@ -62,11 +62,25 @@ export const updateLevels = async (client: Client<true>) => {
                         console.log(`[Levels] Processing new level: ${level.name} (${level.title})`)
                         state.addLevel(level.name)
 
+                        let details: ServerItemDetails<LevelItem> | undefined
                         try {
                             const fixResult = await fixLevelTags(level.name)
+                            if (fixResult.details) {
+                                details = fixResult.details
+                            }
+                            if (fixResult.tags) {
+                                level.tags = fixResult.tags
+                                if (details?.item) {
+                                    details.item.tags = fixResult.tags
+                                }
+                            }
                             if (fixResult.status === 'Updated') {
                                 console.log(
                                     `[Levels] Standardized tags for ${level.name}: [${fixResult.originalTags.join(', ')}] -> [${fixResult.newTags.join(', ')}]`,
+                                )
+                            } else if (fixResult.status === 'Failed') {
+                                console.warn(
+                                    `[Levels] Tag standardization failed for ${level.name}: ${fixResult.error ?? 'Unknown error'}`,
                                 )
                             }
                         } catch (e) {
@@ -76,9 +90,11 @@ export const updateLevels = async (client: Client<true>) => {
                             )
                         }
 
-                        const details = await fetchLevelDetails(level.name)
-                        if (details?.item?.tags) {
-                            level.tags = details.item.tags
+                        if (!details) {
+                            details = await fetchLevelDetails(level.name)
+                            if (details?.item?.tags && level.tags.length === 0) {
+                                level.tags = details.item.tags
+                            }
                         }
 
                         const embed = new EmbedBuilder().setColor(0x00faff)

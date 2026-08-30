@@ -1,4 +1,4 @@
-import { LevelItem, Tag } from '@sonolus/core'
+import { LevelItem, ServerItemDetails, Tag } from '@sonolus/core'
 import {
     AttachmentBuilder,
     CommandInteraction,
@@ -238,6 +238,8 @@ export type LevelTagFixReport = {
     title: string
     originalTags: string[]
     newTags: string[]
+    tags?: Tag[]
+    details?: ServerItemDetails<LevelItem>
     status: 'Updated' | 'Unchanged' | 'Failed'
     error?: string
     updatedItem?: LevelItem
@@ -250,6 +252,8 @@ export const fixLevelTags = async (
     levelName: string,
     sonolusSession?: string,
 ): Promise<LevelTagFixReport> => {
+    sonolusSession ??= state.getValidSession()
+
     try {
         const details = await fetchLevelDetails(levelName, sonolusSession)
         if (!details?.item) {
@@ -273,6 +277,8 @@ export const fixLevelTags = async (
                 title: displayTitle,
                 originalTags: tagResult.originalTitles,
                 newTags: tagResult.newTitles,
+                tags: item.tags,
+                details,
                 status: 'Unchanged',
                 updatedItem: item,
             }
@@ -286,6 +292,8 @@ export const fixLevelTags = async (
                 title: displayTitle,
                 originalTags: tagResult.originalTitles,
                 newTags: tagResult.newTitles,
+                tags: item.tags,
+                details,
                 status: 'Failed',
                 error: 'No edit action available (lacks edit permission)',
             }
@@ -367,12 +375,24 @@ export const fixLevelTags = async (
         const serializedValues = params.toString()
         await submitLevel(levelName, serializedValues, sonolusSession)
 
+        const systemTags = item.tags.filter((t) => {
+            if (!t.title) return false
+            if (t.icon === 'heartHollow' || t.icon === 'comment') return true
+            if (t.title.startsWith('##TIME_RELATIVE')) return true
+            return false
+        })
+        const fullNewTags: Tag[] = [...systemTags, ...tagResult.newTags]
+        item.tags = fullNewTags
+
         return {
             name: levelName,
             title: displayTitle,
             originalTags: tagResult.originalTitles,
             newTags: tagResult.newTitles,
+            tags: fullNewTags,
+            details,
             status: 'Updated',
+            updatedItem: item,
         }
     } catch (err) {
         console.error(`Error standardizing tags for level ${levelName}:`, err)

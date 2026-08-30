@@ -176,6 +176,13 @@ export const state = {
         }
         return session.session
     },
+    getValidSession: (): string | undefined => {
+        for (const discordId of Object.keys(sessions)) {
+            const valid = state.getSession(discordId)
+            if (valid) return valid
+        }
+        return undefined
+    },
     saveSession: (discordId: string, sonolusName: string, session: string, expiration: number) => {
         sessions[discordId] = { sonolusName, session, expiration }
         writeFileSync('./state/sessions.json', JSON.stringify(sessions))
