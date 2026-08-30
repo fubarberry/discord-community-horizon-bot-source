@@ -1,4 +1,4 @@
-import { Tag } from '@sonolus/core'
+import { LevelItem, Tag } from '@sonolus/core'
 import {
     AttachmentBuilder,
     CommandInteraction,
@@ -233,6 +233,160 @@ export const standardizeTags = (rawTags: Tag[]): ProcessedTagResult => {
     }
 }
 
+export type LevelTagFixReport = {
+    name: string
+    title: string
+    originalTags: string[]
+    newTags: string[]
+    status: 'Updated' | 'Unchanged' | 'Failed'
+    error?: string
+    updatedItem?: LevelItem
+}
+
+/**
+ * Standardize tags for a single level on the server.
+ */
+export const fixLevelTags = async (
+    levelName: string,
+    sonolusSession?: string,
+): Promise<LevelTagFixReport> => {
+    try {
+        const details = await fetchLevelDetails(levelName, sonolusSession)
+        if (!details?.item) {
+            return {
+                name: levelName,
+                title: levelName,
+                originalTags: [],
+                newTags: [],
+                status: 'Failed',
+                error: 'Failed to fetch level details',
+            }
+        }
+
+        const item = details.item
+        const displayTitle = `[${item.rating}] ${item.title} - ${item.artists}`
+        const tagResult = standardizeTags(item.tags)
+
+        if (!tagResult.hasChanges) {
+            return {
+                name: levelName,
+                title: displayTitle,
+                originalTags: tagResult.originalTitles,
+                newTags: tagResult.newTitles,
+                status: 'Unchanged',
+                updatedItem: item,
+            }
+        }
+
+        // Locate edit action form
+        const editAction = details.actions.find((a) => a.type === 'edit')
+        if (!editAction) {
+            return {
+                name: levelName,
+                title: displayTitle,
+                originalTags: tagResult.originalTitles,
+                newTags: tagResult.newTitles,
+                status: 'Failed',
+                error: 'No edit action available (lacks edit permission)',
+            }
+        }
+
+        // Find tags form option in edit form
+        const tagsOption = editAction.options.find(
+            (o) =>
+                o.query === 'tags' ||
+                o.query === 'tagIds' ||
+                (o.type === 'multi' && o.query.toLowerCase().includes('tag')),
+        )
+
+        const tagsQuery = tagsOption?.query ?? 'tags'
+        const matchedNames: string[] = []
+
+        const tagGroups = getTagGroupsConfig()
+        // Map new tags to option values if option values exist
+        if (tagsOption && 'values' in tagsOption && Array.isArray(tagsOption.values)) {
+            const usesNumericIds = tagsOption.values.every((v) =>
+                /^\d+$/.test(v.name.trim()),
+            )
+
+            for (const newTag of tagResult.newTags) {
+                const targetRaw = (newTag.title ?? '').toLowerCase().trim()
+                const targetLoc = localize(newTag.title ?? '')
+                    .toLowerCase()
+                    .trim()
+
+                const matchedVal = tagsOption.values.find((v) => {
+                    const vTitleLoc = localize(v.title).toLowerCase().trim()
+                    const vRawTitle = v.title.toLowerCase().trim()
+                    const vNameLower = v.name.toLowerCase().trim()
+
+                    if (
+                        vTitleLoc === targetLoc ||
+                        vTitleLoc === targetRaw ||
+                        vRawTitle === targetLoc ||
+                        vRawTitle === targetRaw ||
+                        vNameLower === targetLoc ||
+                        vNameLower === targetRaw
+                    ) {
+                        return true
+                    }
+
+                    const matchV = matchTagInGroups(v.title, tagGroups)
+                    const matchTarget = matchTagInGroups(newTag.title ?? '', tagGroups)
+                    if (
+                        matchV?.canonicalRaw === matchTarget?.canonicalRaw &&
+                        matchV?.canonicalRaw !== undefined
+                    ) {
+                        return true
+                    }
+
+                    return false
+                })
+
+                if (matchedVal) {
+                    matchedNames.push(matchedVal.name)
+                } else if (!usesNumericIds) {
+                    matchedNames.push(newTag.title ?? '')
+                } else {
+                    const tagTitleStr = newTag.title ?? 'unknown'
+                    console.warn(
+                        `[fixtags] Warning: Could not map tag "${tagTitleStr}" to a server tag ID.`,
+                    )
+                }
+            }
+        } else {
+            for (const newTag of tagResult.newTags) {
+                matchedNames.push(newTag.title ?? '')
+            }
+        }
+
+        const params = new URLSearchParams()
+        params.append('type', 'edit')
+        params.append(tagsQuery, matchedNames.join(','))
+
+        const serializedValues = params.toString()
+        await submitLevel(levelName, serializedValues, sonolusSession)
+
+        return {
+            name: levelName,
+            title: displayTitle,
+            originalTags: tagResult.originalTitles,
+            newTags: tagResult.newTitles,
+            status: 'Updated',
+        }
+    } catch (err) {
+        console.error(`Error standardizing tags for level ${levelName}:`, err)
+        return {
+            name: levelName,
+            title: levelName,
+            originalTags: [],
+            newTags: [],
+            status: 'Failed',
+            error: err instanceof Error ? err.message : String(err),
+        }
+    }
+}
+
 /**
  * Parse single IDs, ranges (e.g. "1-50"), or comma-separated lists of IDs/ranges.
  */
@@ -362,16 +516,7 @@ export const fixTagsCommand = {
             return idA - idB
         })
 
-        type LevelReport = {
-            name: string
-            title: string
-            originalTags: string[]
-            newTags: string[]
-            status: 'Updated' | 'Unchanged' | 'Failed'
-            error?: string
-        }
-
-        const reports: LevelReport[] = []
+        const reports: LevelTagFixReport[] = []
         let updatedCount = 0
         let unchangedCount = 0
         let failedCount = 0
@@ -382,148 +527,11 @@ export const fixTagsCommand = {
             console.log(
                 `[fixtags] [${i + 1}/${targetLevelNames.length}] Processing ${levelName}...`,
             )
-            try {
-                const details = await fetchLevelDetails(levelName, sonolusSession)
-                if (!details?.item) {
-                    reports.push({
-                        name: levelName,
-                        title: levelName,
-                        originalTags: [],
-                        newTags: [],
-                        status: 'Failed',
-                        error: 'Failed to fetch level details',
-                    })
-                    failedCount++
-                    continue
-                }
-
-                const item = details.item
-                const displayTitle = `[${item.rating}] ${item.title} - ${item.artists}`
-                const tagResult = standardizeTags(item.tags)
-
-                if (!tagResult.hasChanges) {
-                    reports.push({
-                        name: levelName,
-                        title: displayTitle,
-                        originalTags: tagResult.originalTitles,
-                        newTags: tagResult.newTitles,
-                        status: 'Unchanged',
-                    })
-                    unchangedCount++
-                    continue
-                }
-
-                // Locate edit action form
-                const editAction = details.actions.find((a) => a.type === 'edit')
-                if (!editAction) {
-                    reports.push({
-                        name: levelName,
-                        title: displayTitle,
-                        originalTags: tagResult.originalTitles,
-                        newTags: tagResult.newTitles,
-                        status: 'Failed',
-                        error: 'No edit action available (lacks edit permission)',
-                    })
-                    failedCount++
-                    continue
-                }
-
-                // Find tags form option in edit form
-                const tagsOption = editAction.options.find(
-                    (o) =>
-                        o.query === 'tags' ||
-                        o.query === 'tagIds' ||
-                        (o.type === 'multi' && o.query.toLowerCase().includes('tag')),
-                )
-
-                const tagsQuery = tagsOption?.query ?? 'tags'
-                const matchedNames: string[] = []
-
-                const tagGroups = getTagGroupsConfig()
-                // Map new tags to option values if option values exist
-                if (tagsOption && 'values' in tagsOption && Array.isArray(tagsOption.values)) {
-                    const usesNumericIds = tagsOption.values.every((v) =>
-                        /^\d+$/.test(v.name.trim()),
-                    )
-
-                    for (const newTag of tagResult.newTags) {
-                        const targetRaw = (newTag.title ?? '').toLowerCase().trim()
-                        const targetLoc = localize(newTag.title ?? '')
-                            .toLowerCase()
-                            .trim()
-
-                        const matchedVal = tagsOption.values.find((v) => {
-                            const vTitleLoc = localize(v.title).toLowerCase().trim()
-                            const vRawTitle = v.title.toLowerCase().trim()
-                            const vNameLower = v.name.toLowerCase().trim()
-
-                            if (
-                                vTitleLoc === targetLoc ||
-                                vTitleLoc === targetRaw ||
-                                vRawTitle === targetLoc ||
-                                vRawTitle === targetRaw ||
-                                vNameLower === targetLoc ||
-                                vNameLower === targetRaw
-                            ) {
-                                return true
-                            }
-
-                            const matchV = matchTagInGroups(v.title, tagGroups)
-                            const matchTarget = matchTagInGroups(newTag.title ?? '', tagGroups)
-                            if (
-                                matchV?.canonicalRaw === matchTarget?.canonicalRaw &&
-                                matchV?.canonicalRaw !== undefined
-                            ) {
-                                return true
-                            }
-
-                            return false
-                        })
-
-                        if (matchedVal) {
-                            matchedNames.push(matchedVal.name)
-                        } else if (!usesNumericIds) {
-                            matchedNames.push(newTag.title ?? '')
-                        } else {
-                            const tagTitleStr = newTag.title ?? 'unknown'
-                            console.warn(
-                                `[fixtags] Warning: Could not map tag "${tagTitleStr}" to a server tag ID.`,
-                            )
-                        }
-                    }
-                } else {
-                    for (const newTag of tagResult.newTags) {
-                        matchedNames.push(newTag.title ?? '')
-                    }
-                }
-
-                const params = new URLSearchParams()
-                params.append('type', 'edit')
-                params.append(tagsQuery, matchedNames.join(','))
-
-                const serializedValues = params.toString()
-                await submitLevel(levelName, serializedValues, sonolusSession)
-
-                reports.push({
-                    name: levelName,
-                    title: displayTitle,
-                    originalTags: tagResult.originalTitles,
-                    newTags: tagResult.newTitles,
-                    status: 'Updated',
-                })
-                updatedCount++
-            } catch (err) {
-                console.error(`Error standardizing tags for level ${levelName}:`, err)
-                reports.push({
-                    name: levelName,
-                    title: levelName,
-                    originalTags: [],
-                    newTags: [],
-                    status: 'Failed',
-                    error: err instanceof Error ? err.message : String(err),
-                })
-                failedCount++
-            }
+            const rep = await fixLevelTags(levelName, sonolusSession)
+            reports.push(rep)
+            if (rep.status === 'Updated') updatedCount++
+            else if (rep.status === 'Unchanged') unchangedCount++
+            else failedCount++
         }
 
         // Format feedback report

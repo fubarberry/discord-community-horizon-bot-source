@@ -3,6 +3,7 @@ import { AttachmentBuilder, Client, EmbedBuilder } from 'discord.js'
 import { setTimeout } from 'node:timers/promises'
 import { fetchAllReviewLevels, fetchLevelData, fetchLevelDetails, fetchLevels } from './client.js'
 import { config } from './config.js'
+import { fixLevelTags } from './fixTagsCommand.js'
 import { localize } from './localize.js'
 import { state } from './state.js'
 import {
@@ -61,89 +62,89 @@ export const updateLevels = async (client: Client<true>) => {
                         console.log(`[Levels] Processing new level: ${level.name} (${level.title})`)
                         state.addLevel(level.name)
 
-                        const hasSoloTag = level.tags.some((tag) => {
-                            if (!tag.title) return false
-                            const titleLower = tag.title.toLowerCase()
-                            const localizedLower = localize(tag.title).toLowerCase()
-                            return (
-                                titleLower === 'solo' ||
-                                localizedLower === 'solo' ||
-                                titleLower === 'tag_solo' ||
-                                localizedLower === 'tag solo'
+                        try {
+                            const fixResult = await fixLevelTags(level.name)
+                            if (fixResult.status === 'Updated') {
+                                console.log(
+                                    `[Levels] Standardized tags for ${level.name}: [${fixResult.originalTags.join(', ')}] -> [${fixResult.newTags.join(', ')}]`,
+                                )
+                            }
+                        } catch (e) {
+                            console.error(
+                                `[Levels] Failed to auto-standardize tags for ${level.name}:`,
+                                e,
                             )
-                        })
+                        }
 
-                        if (hasSoloTag) {
-                            const levelUrl = `${config.serverUrl}/levels/${level.name}`
-                            const message = `New [Solo](<${levelUrl}>) Chart Release`
-                            await sendToChannels(channels, message)
-                        } else {
-                            const embed = new EmbedBuilder().setColor(0x00faff)
-                            const files: AttachmentBuilder[] = []
+                        const details = await fetchLevelDetails(level.name)
+                        if (details?.item?.tags) {
+                            level.tags = details.item.tags
+                        }
 
-                            const details = await fetchLevelDetails(level.name)
-                            const levelData = await fetchLevelData(level)
+                        const embed = new EmbedBuilder().setColor(0x00faff)
+                        const files: AttachmentBuilder[] = []
 
-                            const { maxCombo, duration } = calculateStats(levelData)
+                        const levelData = await fetchLevelData(level)
 
-                            const tagList = level.tags
-                                .slice(3)
-                                .map(({ title }) => localize(title ?? ''))
-                                .join(', ')
+                        const { maxCombo, duration } = calculateStats(levelData)
 
-                            const levelUrl = `${config.serverUrl}/levels/${level.name}`
-                            const levelLink = `[${level.rating}] ${level.title} - ${level.artists}` // Formatting as per request: [Rating] Title - Artist
+                        const tagList = level.tags
+                            .slice(3)
+                            .map(({ title }) => localize(title ?? ''))
+                            .join(', ')
 
-                            const { cleanedDescription, keywords } = extractKeywords(
-                                details?.description ?? '',
-                            )
-                            const showLength = !cleanedDescription.toLowerCase().includes('length')
-                            const showCombo = !cleanedDescription.toLowerCase().includes('combo')
+                        const levelUrl = `${config.serverUrl}/levels/${level.name}`
+                        const levelLink = `[${level.rating}] ${level.title} - ${level.artists}` // Formatting as per request: [Rating] Title - Artist
 
-                            let descriptionText =
-                                `### [${levelLink}](${levelUrl})\n` + `By: ***${level.author}***\n`
+                        const { cleanedDescription, keywords } = extractKeywords(
+                            details?.description ?? '',
+                        )
+                        const showLength = !cleanedDescription.toLowerCase().includes('length')
+                        const showCombo = !cleanedDescription.toLowerCase().includes('combo')
 
-                            if (showLength) {
-                                descriptionText += `Length: ${formatDuration(duration)}\n`
-                            }
-                            if (showCombo) {
-                                descriptionText += `Max Combo: ${maxCombo}\n`
-                            }
+                        let descriptionText =
+                            `### [${levelLink}](${levelUrl})\n` + `By: ***${level.author}***\n`
 
-                            if (cleanedDescription) {
-                                descriptionText += `\n${cleanedDescription}`
-                            }
+                        if (showLength) {
+                            descriptionText += `Length: ${formatDuration(duration)}\n`
+                        }
+                        if (showCombo) {
+                            descriptionText += `Max Combo: ${maxCombo}\n`
+                        }
 
-                            embed.setTitle(`🎉 *NEW CHART RELEASE* 🎉`)
-                            embed.setDescription(descriptionText)
-                            if (keywords) {
-                                embed.addFields({ name: 'Keywords', value: keywords })
-                            }
-                            embed.addFields({ name: 'Tags', value: tagList })
+                        if (cleanedDescription) {
+                            descriptionText += `\n${cleanedDescription}`
+                        }
 
-                            if (level.cover.url) {
-                                try {
-                                    const imageBuffer = await prepareCover(level.cover.url)
-                                    if (imageBuffer) {
-                                        const attachment = new AttachmentBuilder(imageBuffer, {
-                                            name: 'cover.png',
-                                        })
-                                        files.push(attachment)
-                                        embed.setImage('attachment://cover.png')
-                                    } else {
-                                        embed.setImage(level.cover.url)
-                                    }
-                                } catch (e) {
-                                    console.error(
-                                        'Failed to fetch image buffer, falling back to original url',
-                                        e,
-                                    )
+                        embed.setTitle(`🎉 *NEW CHART RELEASE* 🎉`)
+                        embed.setDescription(descriptionText)
+                        if (keywords) {
+                            embed.addFields({ name: 'Keywords', value: keywords })
+                        }
+                        embed.addFields({ name: 'Tags', value: tagList })
+
+                        if (level.cover.url) {
+                            try {
+                                const imageBuffer = await prepareCover(level.cover.url)
+                                if (imageBuffer) {
+                                    const attachment = new AttachmentBuilder(imageBuffer, {
+                                        name: 'cover.png',
+                                    })
+                                    files.push(attachment)
+                                    embed.setImage('attachment://cover.png')
+                                } else {
                                     embed.setImage(level.cover.url)
                                 }
+                            } catch (e) {
+                                console.error(
+                                    'Failed to fetch image buffer, falling back to original url',
+                                    e,
+                                )
+                                embed.setImage(level.cover.url)
                             }
-
-                            await sendToChannels(channels, { embeds: [embed], files })
                         }
+
+                        await sendToChannels(channels, { embeds: [embed], files })
                         console.log(`[Levels] Successfully posted level: ${level.name}`)
                     } catch (error) {
                         console.error(`Failed to process level ${level.name}:`, error)
@@ -195,18 +196,6 @@ export const updateReviewLevels = async (client: Client<true>) => {
                 }
 
                 for (const level of levels) {
-                    const hasSoloTag = level.tags.some((tag) => {
-                        if (!tag.title) return false
-                        const titleLower = tag.title.toLowerCase()
-                        const localizedLower = localize(tag.title).toLowerCase()
-                        return (
-                            titleLower === 'solo' ||
-                            localizedLower === 'solo' ||
-                            titleLower === 'tag_solo' ||
-                            localizedLower === 'tag solo'
-                        )
-                    })
-                    if (hasSoloTag) continue
 
                     const hash = level.data.hash ?? ''
                     const currentState = state.getReviewLevelState(level.name)
