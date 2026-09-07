@@ -92,7 +92,7 @@ export const updateLevels = async (client: Client<true>) => {
 
                         if (!details) {
                             details = await fetchLevelDetails(level.name)
-                            if (details?.item?.tags && level.tags.length === 0) {
+                            if (details?.item.tags && level.tags.length === 0) {
                                 level.tags = details.item.tags
                             }
                         }
@@ -212,7 +212,6 @@ export const updateReviewLevels = async (client: Client<true>) => {
                 }
 
                 for (const level of levels) {
-
                     const hash = level.data.hash ?? ''
                     const currentState = state.getReviewLevelState(level.name)
                     const isNew = !currentState.hash
@@ -363,10 +362,13 @@ const calculateStats = (data?: LevelData) => {
     if (!data) return { maxCombo: 0, duration: 0 }
 
     // Max Combo: Count notes
-    // Note archetypes usually contain 'Note' in their name, excluding 'Ignored'
+    // Note archetypes usually contain 'Note' in their name, excluding 'Ignored', 'Hider', and 'Skip'
     const maxCombo = data.entities.filter(
         (e) =>
-            (e.archetype.includes('Note') && !e.archetype.includes('Ignored')) ||
+            (e.archetype.includes('Note') &&
+                !e.archetype.includes('Ignored') &&
+                !e.archetype.includes('Hider') &&
+                !e.archetype.includes('Skip')) ||
             e.archetype === 'HoldTick', // Some engines might name it differently, but 'HoldTickNote' is common
     ).length
 
