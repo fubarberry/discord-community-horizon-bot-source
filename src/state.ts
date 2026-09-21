@@ -6,7 +6,13 @@ import {
     unlinkSync,
     writeFileSync,
 } from 'node:fs'
-import { fetchAllLevels, fetchReplays } from './client.js'
+import {
+    fetchAllBackgrounds,
+    fetchAllEffects,
+    fetchAllLevels,
+    fetchAllSkins,
+    fetchReplays,
+} from './client.js'
 
 let users: Record<string, string> = {}
 if (existsSync('./state/users.json')) {
@@ -70,6 +76,39 @@ if (!existsSync('./state/levels')) {
     }
 }
 
+if (!existsSync('./state/backgrounds')) {
+    mkdirSync('./state/backgrounds')
+
+    const backgrounds = await fetchAllBackgrounds()
+    if (!backgrounds) throw new Error('Failed to initialize backgrounds')
+
+    for (const { name } of backgrounds) {
+        writeFileSync(`./state/backgrounds/${name}`, '')
+    }
+}
+
+if (!existsSync('./state/skins')) {
+    mkdirSync('./state/skins')
+
+    const skins = await fetchAllSkins()
+    if (!skins) throw new Error('Failed to initialize skins')
+
+    for (const { name } of skins) {
+        writeFileSync(`./state/skins/${name}`, '')
+    }
+}
+
+if (!existsSync('./state/effects')) {
+    mkdirSync('./state/effects')
+
+    const effects = await fetchAllEffects()
+    if (!effects) throw new Error('Failed to initialize effects')
+
+    for (const { name } of effects) {
+        writeFileSync(`./state/effects/${name}`, '')
+    }
+}
+
 if (!existsSync('./state/review_levels')) {
     mkdirSync('./state/review_levels')
 }
@@ -86,6 +125,21 @@ export const state = {
     hasLevel: (name: string) => existsSync(`./state/levels/${name}`),
     addLevel: (name: string) => {
         writeFileSync(`./state/levels/${name}`, '')
+    },
+
+    hasBackground: (name: string) => existsSync(`./state/backgrounds/${name}`),
+    addBackground: (name: string) => {
+        writeFileSync(`./state/backgrounds/${name}`, '')
+    },
+
+    hasSkin: (name: string) => existsSync(`./state/skins/${name}`),
+    addSkin: (name: string) => {
+        writeFileSync(`./state/skins/${name}`, '')
+    },
+
+    hasEffect: (name: string) => existsSync(`./state/effects/${name}`),
+    addEffect: (name: string) => {
+        writeFileSync(`./state/effects/${name}`, '')
     },
 
     getReviewLevels: () => {

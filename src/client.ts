@@ -1,4 +1,6 @@
 import {
+    BackgroundItem,
+    EffectItem,
     LevelData,
     LevelItem,
     ReplayData,
@@ -7,6 +9,7 @@ import {
     ServerItemLeaderboardRecord,
     ServerItemLeaderboardRecordList,
     ServerItemList,
+    SkinItem,
 } from '@sonolus/core'
 import { gunzipSync } from 'node:zlib'
 import { config } from './config.js'
@@ -25,6 +28,78 @@ export const fetchAllLevels = async () => {
     do {
         const list = await sonolusGet<ServerItemList<LevelItem>>(
             '/levels/list' + (cursor ? `?cursor=${cursor}` : ''),
+        )
+        if (!list) return
+
+        items.push(...list.items)
+        cursor = list.cursor
+    } while (cursor)
+
+    return items
+}
+
+export const fetchBackgrounds = async () => {
+    const list = await sonolusGet<ServerItemList<BackgroundItem>>('/backgrounds/list')
+    if (!list) return
+
+    return list.items
+}
+
+export const fetchAllBackgrounds = async () => {
+    const items: BackgroundItem[] = []
+
+    let cursor: string | undefined
+    do {
+        const list = await sonolusGet<ServerItemList<BackgroundItem>>(
+            '/backgrounds/list' + (cursor ? `?cursor=${cursor}` : ''),
+        )
+        if (!list) return
+
+        items.push(...list.items)
+        cursor = list.cursor
+    } while (cursor)
+
+    return items
+}
+
+export const fetchSkins = async () => {
+    const list = await sonolusGet<ServerItemList<SkinItem>>('/skins/list')
+    if (!list) return
+
+    return list.items
+}
+
+export const fetchAllSkins = async () => {
+    const items: SkinItem[] = []
+
+    let cursor: string | undefined
+    do {
+        const list = await sonolusGet<ServerItemList<SkinItem>>(
+            '/skins/list' + (cursor ? `?cursor=${cursor}` : ''),
+        )
+        if (!list) return
+
+        items.push(...list.items)
+        cursor = list.cursor
+    } while (cursor)
+
+    return items
+}
+
+export const fetchEffects = async () => {
+    const list = await sonolusGet<ServerItemList<EffectItem>>('/effects/list')
+    if (!list) return
+
+    return list.items
+}
+
+export const fetchAllEffects = async () => {
+    const items: EffectItem[] = []
+
+    let cursor: string | undefined
+    do {
+        const list = await sonolusGet<ServerItemList<EffectItem>>(
+            '/effects/list' + (cursor ? `?cursor=${cursor}` : ''),
         )
         if (!list) return
 
@@ -108,6 +183,18 @@ export const fetchRecord = async (replay: ReplayItem) => {
 
 export const fetchLevelDetails = async (name: string, sonolusSession?: string) => {
     return sonolusGet<ServerItemDetails<LevelItem>>(`/levels/${name}`, sonolusSession)
+}
+
+export const fetchBackgroundDetails = async (name: string, sonolusSession?: string) => {
+    return sonolusGet<ServerItemDetails<BackgroundItem>>(`/backgrounds/${name}`, sonolusSession)
+}
+
+export const fetchSkinDetails = async (name: string, sonolusSession?: string) => {
+    return sonolusGet<ServerItemDetails<SkinItem>>(`/skins/${name}`, sonolusSession)
+}
+
+export const fetchEffectDetails = async (name: string, sonolusSession?: string) => {
+    return sonolusGet<ServerItemDetails<EffectItem>>(`/effects/${name}`, sonolusSession)
 }
 
 export const fetchReplayDetails = async (name: string, sonolusSession?: string) => {

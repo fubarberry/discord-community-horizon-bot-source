@@ -1,6 +1,7 @@
 import { Client, Events, GatewayIntentBits } from 'discord.js'
 import { registerCommands, setupInteractionHandler } from './commands.js'
 import { config } from './config.js'
+import { updateCosmetics } from './cosmetics.js'
 import { updateLevels, updateReviewLevels } from './levels.js'
 import { updateReplays } from './replays.js'
 
@@ -22,6 +23,9 @@ client.once(Events.ClientReady, (client) => {
     })
     updateReplays(client).catch((err: unknown) => {
         console.error('[Fatal Error in updateReplays]:', err)
+    })
+    updateCosmetics(client).catch((err: unknown) => {
+        console.error('[Fatal Error in updateCosmetics]:', err)
     })
 })
 

@@ -5,6 +5,7 @@ export const config = JSON.parse(readFileSync('./config.json', 'utf8')) as {
     levelChannels: string[]
     reviewChannels: string[]
     replayChannels: string[]
+    cosmeticChannels?: string[]
     chartReviewRole?: string
     serverUrl: string
     leaderboard: string
