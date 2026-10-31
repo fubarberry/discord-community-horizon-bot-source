@@ -58,16 +58,22 @@ export const getForumThread = async (channel: ForumChannel, id: string) => {
     }
 }
 
+export const cleanUsername = (name?: string): string => {
+    if (!name) return ''
+    return name.replace(/^##:?\s*/, '').trim()
+}
+
 const userSearchCache = new Map<string, { id?: string; timestamp: number }>()
 
 export const findDiscordUserBySonolusName = async (guild: Guild, sonolusName: string) => {
-    const cacheKey = `${guild.id}:${sonolusName.toLowerCase().trim()}`
+    const cleaned = cleanUsername(sonolusName)
+    const cacheKey = `${guild.id}:${cleaned.toLowerCase().trim()}`
     const cached = userSearchCache.get(cacheKey)
     if (cached && Date.now() - cached.timestamp < 10 * 60 * 1000) {
         return cached.id
     }
 
-    const rawBase = sonolusName.split('#')[0] ?? sonolusName
+    const rawBase = cleaned.split('#')[0] ?? cleaned
     const parsedBase = rawBase.split(/\b(feat|ft|with|&|\(|,)\b/i)[0]?.trim()
     const baseName = parsedBase && parsedBase.length > 0 ? parsedBase : rawBase
     const normalized = baseName.toLowerCase().replace(/[^a-z0-9]/g, '')

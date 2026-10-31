@@ -4,7 +4,7 @@ import { setTimeout } from 'node:timers/promises'
 import { fetchRecord, fetchReplayData, fetchReplays } from './client.js'
 import { config } from './config.js'
 import { state } from './state.js'
-import { getChannels, getGradeInfo, sendToChannels } from './utils.js'
+import { cleanUsername, getChannels, getGradeInfo, sendToChannels } from './utils.js'
 
 export const updateReplays = async (client: Client<true>) => {
     while (true) {
@@ -70,7 +70,7 @@ export const createAnnouncementEmbed = (
     data: ReplayData,
     isPersonalBest = true,
 ) => {
-    const player = record?.player ?? replay.author
+    const player = cleanUsername(record?.player ?? replay.author)
     const rank = record?.rank
 
     let perfectPlusCount = 0

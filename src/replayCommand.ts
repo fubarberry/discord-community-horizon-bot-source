@@ -5,15 +5,17 @@ import { join } from 'node:path'
 import { fetchRecord, fetchReplayData, fetchReplayDetails, fetchReplaysPage } from './client.js'
 import { createAnnouncementEmbed } from './replays.js'
 import { state } from './state.js'
+import { cleanUsername } from './utils.js'
 
 export const resolveSonolusUsername = async (query: string): Promise<string | undefined> => {
-    if (query.includes('#')) {
-        return query
+    const cleanedQuery = cleanUsername(query)
+    if (cleanedQuery.includes('#')) {
+        return cleanedQuery
     }
 
     // 1. Search in linked users database
     const linkedUsers = state.getLinkedUsers()
-    const queryLower = query.toLowerCase()
+    const queryLower = cleanedQuery.toLowerCase()
     const match = Object.keys(linkedUsers).find((name) => name.toLowerCase().startsWith(queryLower))
     if (match) return match
 
@@ -24,8 +26,9 @@ export const resolveSonolusUsername = async (query: string): Promise<string | un
         if (!list?.items.length) break
 
         for (const item of list.items) {
-            if (item.author.toLowerCase().startsWith(queryLower)) {
-                return item.author
+            const author = cleanUsername(item.author)
+            if (author.toLowerCase().startsWith(queryLower)) {
+                return author
             }
         }
         cursor = list.cursor

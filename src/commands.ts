@@ -19,7 +19,7 @@ import { linkCommand } from './linkCommand.js'
 import { metadataCommand } from './metadataCommand.js'
 import { qrCommand } from './qrCommand.js'
 import { replayCommand } from './replayCommand.js'
-import { getLetterScore } from './utils.js'
+import { cleanUsername, getLetterScore } from './utils.js'
 
 export const commands = [
     new SlashCommandBuilder()
@@ -127,7 +127,7 @@ const handleChallengeReplays = async (interaction: ChatInputCommandInteraction) 
                     if (!data) return null
 
                     // For Sonolus replays, author is the username string
-                    const user = replay.author
+                    const user = cleanUsername(replay.author)
 
                     return { replay, data, user }
                 }),

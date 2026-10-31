@@ -11,7 +11,7 @@ import {
 import { config } from './config.js'
 import { localize } from './localize.js'
 import { state } from './state.js'
-import { getChannels, sendToChannels } from './utils.js'
+import { cleanUsername, getChannels, sendToChannels } from './utils.js'
 
 const prepareImage = async (url: string) => {
     try {
@@ -91,7 +91,7 @@ const processBackgrounds = async (channels: SendableChannels[]) => {
 
             const { cleanedDescription, keywords } = extractKeywords(details?.description ?? '')
 
-            let descriptionText = `### ${bgLink}\nBy: ***${item.author}***\n`
+            let descriptionText = `### ${bgLink}\nBy: ***${cleanUsername(item.author)}***\n`
             if (item.subtitle && item.subtitle !== item.title) {
                 descriptionText += `*${item.subtitle}*\n`
             }
@@ -166,7 +166,7 @@ const processSkins = async (channels: SendableChannels[]) => {
 
             const { cleanedDescription, keywords } = extractKeywords(details?.description ?? '')
 
-            let descriptionText = `### ${skinLink}\nBy: ***${item.author}***\n`
+            let descriptionText = `### ${skinLink}\nBy: ***${cleanUsername(item.author)}***\n`
             if (item.subtitle && item.subtitle !== item.title) {
                 descriptionText += `*${item.subtitle}*\n`
             }
@@ -238,7 +238,7 @@ const processEffects = async (channels: SendableChannels[]) => {
 
             const { cleanedDescription, keywords } = extractKeywords(details?.description ?? '')
 
-            let descriptionText = `### ${effectLink}\nBy: ***${item.author}***\n`
+            let descriptionText = `### ${effectLink}\nBy: ***${cleanUsername(item.author)}***\n`
             if (item.subtitle && item.subtitle !== item.title) {
                 descriptionText += `*${item.subtitle}*\n`
             }

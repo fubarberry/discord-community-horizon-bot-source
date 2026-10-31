@@ -7,6 +7,7 @@ import { fixLevelTags } from './fixTagsCommand.js'
 import { localize } from './localize.js'
 import { state } from './state.js'
 import {
+    cleanUsername,
     findDiscordUserBySonolusName,
     getChannels,
     getForumChannels,
@@ -119,7 +120,8 @@ export const updateLevels = async (client: Client<true>) => {
                         const showCombo = !cleanedDescription.toLowerCase().includes('combo')
 
                         let descriptionText =
-                            `### [${levelLink}](${levelUrl})\n` + `By: ***${level.author}***\n`
+                            `### [${levelLink}](${levelUrl})\n` +
+                            `By: ***${cleanUsername(level.author)}***\n`
 
                         if (showLength) {
                             descriptionText += `Length: ${formatDuration(duration)}\n`
@@ -239,7 +241,8 @@ export const updateReviewLevels = async (client: Client<true>) => {
                     const showCombo = !cleanedDescription.toLowerCase().includes('combo')
 
                     let descriptionText =
-                        `### [${levelLink}](${levelUrl})\n` + `By: ***${level.author}***\n`
+                        `### [${levelLink}](${levelUrl})\n` +
+                        `By: ***${cleanUsername(level.author)}***\n`
 
                     if (showLength) {
                         descriptionText += `Length: ${formatDuration(duration)}\n`
@@ -291,19 +294,22 @@ export const updateReviewLevels = async (client: Client<true>) => {
                         }
                     }
 
+                    const authorName = cleanUsername(level.author)
                     for (const channel of channels) {
                         try {
                             let discordId =
+                                state.getUserLink(authorName) ??
+                                state.getUserLink(authorName.split('#')[0] ?? authorName) ??
                                 state.getUserLink(level.author) ??
                                 state.getUserLink(level.author.split('#')[0] ?? level.author)
                             if (!discordId) {
                                 discordId = await findDiscordUserBySonolusName(
                                     channel.guild,
-                                    level.author,
+                                    authorName,
                                 )
                                 if (discordId) {
                                     // Auto-link for future
-                                    state.setUserLink(level.author, discordId)
+                                    state.setUserLink(authorName, discordId)
                                 }
                             }
 
@@ -311,7 +317,7 @@ export const updateReviewLevels = async (client: Client<true>) => {
                             if (discordId) {
                                 messageContent = `Level by <@${discordId}>`
                             } else {
-                                messageContent = `*Unlinked User: Please use \`/link\` to link your Discord account to your Sonolus username (${level.author}) to be notified!*`
+                                messageContent = `*Unlinked User: Please use \`/link\` to link your Discord account to your Sonolus username (${authorName}) to be notified!*`
                             }
 
                             const threadId = currentState.threads[channel.id]

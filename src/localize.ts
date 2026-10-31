@@ -2,6 +2,8 @@ import { Text } from '@sonolus/core'
 
 export const localize = (text: string) => {
     if (!text.startsWith('#')) return text
+    if (text.startsWith('##:')) return text.slice(3).trim()
+    if (text.startsWith('##')) return text.slice(2).trim()
 
     const key = Object.entries(Text).find(([, value]) => value === text)?.[0]
     if (key) {
