@@ -9,7 +9,7 @@ import {
     MessagePayload,
     SendableChannels,
 } from 'discord.js'
-import { exec } from 'node:child_process'
+import { execFile } from 'node:child_process'
 
 declare global {
     // eslint-disable-next-line @typescript-eslint/consistent-type-definitions
@@ -307,7 +307,12 @@ export const fetchBytes = async (url: string) => {
 
 export const execute = (command: string[]) =>
     new Promise<{ success: boolean; data: string }>((resolve) => {
-        exec(command.join(' '), (error, stdout, stderr) => {
+        const [bin, ...args] = command
+        if (!bin) {
+            resolve({ success: false, data: 'Empty command' })
+            return
+        }
+        execFile(bin, args, (error, stdout, stderr) => {
             resolve({
                 success: !error,
                 data: error ? `${error}` : `${stdout}\n${stderr}`,
