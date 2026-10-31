@@ -315,7 +315,7 @@ export const execute = (command: string[]) =>
         execFile(bin, args, (error, stdout, stderr) => {
             resolve({
                 success: !error,
-                data: error ? `${error}` : `${stdout}\n${stderr}`,
+                data: error ? error.message : `${stdout}\n${stderr}`,
             })
         })
     })

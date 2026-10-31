@@ -39,13 +39,7 @@ export const updateReplays = async (client: Client<true>) => {
                         const replayData = await fetchReplayData(replay)
                         if (!replayData) continue
                         await sendToChannels(channels, {
-                            embeds: [
-                                createAnnouncementEmbed(
-                                    record as { rank: number; player: string },
-                                    replay,
-                                    replayData,
-                                ),
-                            ],
+                            embeds: [createAnnouncementEmbed(record, replay, replayData)],
                         })
                         console.log(`[Replays] Successfully posted replay: ${replay.name}`)
                     }
