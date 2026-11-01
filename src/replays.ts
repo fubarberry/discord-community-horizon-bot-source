@@ -121,12 +121,12 @@ export const createAnnouncementEmbed = (
     } else if (data.result.perfect === data.result.totalCount) {
         if (perfectPlusCount === data.result.totalCount) {
             headerLine = `# ${gradeInfo.grade}`
-            subtextLine = `-# **★ Perfect+ Full Combo** <:accuracy:1524441212428484659> ${msOffset}ms`
+            subtextLine = `-# **★ Perfect+ Combo** <:accuracy:1524441212428484659> ${msOffset}ms`
         } else {
             const pPlusPct = ((perfectPlusCount / data.result.totalCount) * 100).toFixed(4)
             headerLine = `## ${gradeInfo.grade} ${pPlusPct}% P+`
             const starSymbol = gradeInfo.grade === 'SS+' ? '✬' : '✯'
-            subtextLine = `-# **${starSymbol} Perfect Full Combo** <:accuracy:1524441212428484659> ${msOffset}ms`
+            subtextLine = `-# **${starSymbol} Perfect Combo** <:accuracy:1524441212428484659> ${msOffset}ms`
         }
 
         const values = [perfectPlusCount, perfectCount]
@@ -137,11 +137,10 @@ export const createAnnouncementEmbed = (
             formatStatLine('Perfect', perfectCount, maxDigits),
         ]
     } else if (
-        data.result.grade === 'fullCombo' ||
-        (data.result.combo === data.result.totalCount &&
-            data.result.good === 0 &&
-            data.result.miss === 0 &&
-            badCount === 0)
+        (data.result.grade === 'fullCombo' || data.result.combo === data.result.totalCount) &&
+        data.result.good === 0 &&
+        data.result.miss === 0 &&
+        badCount === 0
     ) {
         const arcPct = (data.result.arcadeScore / 10000).toFixed(4)
         headerLine = `## ${gradeInfo.grade} ${arcPct}%`
@@ -154,6 +153,25 @@ export const createAnnouncementEmbed = (
             formatStatLine('Perfect+', perfectPlusCount, maxDigits),
             formatStatLine('Perfect', perfectCount, maxDigits),
             formatStatLine('Great', data.result.great, maxDigits),
+        ]
+    } else if (
+        (data.result.grade === 'fullCombo' || data.result.combo === data.result.totalCount) &&
+        data.result.good > 0 &&
+        data.result.miss === 0 &&
+        badCount === 0
+    ) {
+        const arcPct = (data.result.arcadeScore / 10000).toFixed(4)
+        headerLine = `## ${gradeInfo.grade} ${arcPct}%`
+        subtextLine = `-# **☆ Full Combo** <:accuracy:1524441212428484659> ${msOffset}ms`
+
+        const values = [perfectPlusCount, perfectCount, data.result.great, data.result.good]
+        const maxDigits = Math.max(...values.map((v) => String(v).length))
+
+        statLines = [
+            formatStatLine('Perfect+', perfectPlusCount, maxDigits),
+            formatStatLine('Perfect', perfectCount, maxDigits),
+            formatStatLine('Great', data.result.great, maxDigits),
+            formatStatLine('Good', data.result.good, maxDigits),
         ]
     } else {
         const arcPct = (data.result.arcadeScore / 10000).toFixed(4)
