@@ -22,7 +22,7 @@ export const getOrRequestSession = async (
     const url = new URL(config.serverUrl)
     const cleanPath = url.pathname.endsWith('/') ? url.pathname.slice(0, -1) : url.pathname
     const deepLink = `sonolus://external-login/${url.host}${cleanPath}/sonolus/web/authenticate/${hash}`
-    const httpLink = `https://sonolus.com/external-login/${url.host}${cleanPath}/sonolus/web/authenticate/${hash}`
+    const httpLink = `https://open.sonolus.com/external-login/${url.host}${cleanPath}/sonolus/web/authenticate/${hash}`
 
     const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(
         deepLink,
@@ -46,13 +46,13 @@ export const getOrRequestSession = async (
     const embed = new EmbedBuilder()
         .setTitle('Sonolus External Authentication Required')
         .setDescription(
-            'Please scan the QR code below on your phone using the Sonolus app to authenticate.',
+            'Please tap the direct link above or scan the QR code below using the Sonolus app to authenticate.',
         )
         .setImage('attachment://qrcode.png')
         .setColor(0xffaa00)
 
     await interaction.editReply({
-        content: `🔗 **Direct Link:** [Click here to authenticate](<${httpLink}>)\n\nScan the QR code below to authenticate via your phone:`,
+        content: `🔗 **Direct Link:** [Click here to authenticate](<${httpLink}>)\n\nOr scan the QR code below to authenticate from another device:`,
         embeds: [embed],
         files: [attachment],
     })

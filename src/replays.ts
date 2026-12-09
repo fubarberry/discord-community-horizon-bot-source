@@ -121,12 +121,12 @@ export const createAnnouncementEmbed = (
     } else if (data.result.perfect === data.result.totalCount) {
         if (perfectPlusCount === data.result.totalCount) {
             headerLine = `# ${gradeInfo.grade}`
-            subtextLine = `-# **★ Perfect+ Combo** <:accuracy:1524441212428484659> ${msOffset}ms`
+            subtextLine = `-# **★ Perfect+ Full Combo** <:accuracy:1524441212428484659> ${msOffset}ms`
         } else {
             const pPlusPct = ((perfectPlusCount / data.result.totalCount) * 100).toFixed(4)
             headerLine = `## ${gradeInfo.grade} ${pPlusPct}% P+`
             const starSymbol = gradeInfo.grade === 'SS+' ? '✬' : '✯'
-            subtextLine = `-# **${starSymbol} Perfect Combo** <:accuracy:1524441212428484659> ${msOffset}ms`
+            subtextLine = `-# **${starSymbol} Perfect Full Combo** <:accuracy:1524441212428484659> ${msOffset}ms`
         }
 
         const values = [perfectPlusCount, perfectCount]
@@ -139,7 +139,7 @@ export const createAnnouncementEmbed = (
     } else if (data.result.good === 0 && data.result.miss === 0 && badCount === 0) {
         const arcPct = (data.result.arcadeScore / 10000).toFixed(4)
         headerLine = `## ${gradeInfo.grade} ${arcPct}%`
-        subtextLine = `-# **☆ Perfect Combo** <:accuracy:1524441212428484659> ${msOffset}ms`
+        subtextLine = `-# **☆ Great Full Combo** <:accuracy:1524441212428484659> ${msOffset}ms`
 
         const values = [perfectPlusCount, perfectCount, data.result.great]
         const maxDigits = Math.max(...values.map((v) => String(v).length))
