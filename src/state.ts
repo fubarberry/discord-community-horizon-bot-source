@@ -10,6 +10,11 @@ import {
     fetchAllBackgrounds,
     fetchAllEffects,
     fetchAllLevels,
+    fetchAllParticles,
+    fetchAllReviewBackgrounds,
+    fetchAllReviewEffects,
+    fetchAllReviewParticles,
+    fetchAllReviewSkins,
     fetchAllSkins,
     fetchReplays,
 } from './client.js'
@@ -109,8 +114,43 @@ if (!existsSync('./state/effects')) {
     }
 }
 
+if (!existsSync('./state/particles')) {
+    const particles = await fetchAllParticles()
+    if (!particles) throw new Error('Failed to initialize particles')
+
+    mkdirSync('./state/particles')
+    for (const { name } of particles) {
+        writeFileSync(`./state/particles/${name}`, '')
+    }
+}
+
 if (!existsSync('./state/review_levels')) {
     mkdirSync('./state/review_levels')
+}
+
+const reviewCosmeticFetchers = {
+    backgrounds: fetchAllReviewBackgrounds,
+    skins: fetchAllReviewSkins,
+    effects: fetchAllReviewEffects,
+    particles: fetchAllReviewParticles,
+} as const
+
+export type CosmeticReviewType = keyof typeof reviewCosmeticFetchers
+
+for (const [type, fetcher] of Object.entries(reviewCosmeticFetchers) as [
+    CosmeticReviewType,
+    () => Promise<{ name: string }[] | undefined>,
+][]) {
+    const dir = `./state/review_${type}`
+    if (!existsSync(dir)) {
+        const items = await fetcher()
+        if (!items) throw new Error(`Failed to initialize review ${type}`)
+
+        mkdirSync(dir)
+        for (const { name } of items) {
+            writeFileSync(`${dir}/${name}`, '')
+        }
+    }
 }
 
 export const state = {
@@ -140,6 +180,28 @@ export const state = {
     hasEffect: (name: string) => existsSync(`./state/effects/${name}`),
     addEffect: (name: string) => {
         writeFileSync(`./state/effects/${name}`, '')
+    },
+
+    hasParticle: (name: string) => existsSync(`./state/particles/${name}`),
+    addParticle: (name: string) => {
+        writeFileSync(`./state/particles/${name}`, '')
+    },
+
+    getReviewCosmetics: (type: CosmeticReviewType) => {
+        const dir = `./state/review_${type}`
+        if (!existsSync(dir)) return []
+        return readdirSync(dir)
+    },
+    hasReviewCosmetic: (type: CosmeticReviewType, name: string) =>
+        existsSync(`./state/review_${type}/${name}`),
+    addReviewCosmetic: (type: CosmeticReviewType, name: string) => {
+        writeFileSync(`./state/review_${type}/${name}`, '')
+    },
+    removeReviewCosmetic: (type: CosmeticReviewType, name: string) => {
+        const path = `./state/review_${type}/${name}`
+        if (existsSync(path)) {
+            unlinkSync(path)
+        }
     },
 
     getReviewLevels: () => {

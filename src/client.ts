@@ -3,6 +3,7 @@ import {
     EffectItem,
     LevelData,
     LevelItem,
+    ParticleItem,
     ReplayData,
     ReplayItem,
     ServerItemDetails,
@@ -110,13 +111,20 @@ export const fetchAllEffects = async () => {
     return items
 }
 
-export const fetchAllReviewLevels = async () => {
-    const items: LevelItem[] = []
+export const fetchParticles = async () => {
+    const list = await sonolusGet<ServerItemList<ParticleItem>>('/particles/list')
+    if (!list) return
+
+    return list.items
+}
+
+export const fetchAllParticles = async () => {
+    const items: ParticleItem[] = []
 
     let cursor: string | undefined
     do {
-        const list = await sonolusGet<ServerItemList<LevelItem>>(
-            '/levels/list?type=filter&status=reviewing' + (cursor ? `&cursor=${cursor}` : ''),
+        const list = await sonolusGet<ServerItemList<ParticleItem>>(
+            '/particles/list' + (cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''),
         )
         if (!list) return
 
@@ -126,6 +134,34 @@ export const fetchAllReviewLevels = async () => {
 
     return items
 }
+
+const fetchAllReviewItems = async <T>(resource: string) => {
+    const items: T[] = []
+
+    let cursor: string | undefined
+    do {
+        const list = await sonolusGet<ServerItemList<T>>(
+            `/${resource}/list?type=filter&status=reviewing` +
+                (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''),
+        )
+        if (!list) return
+
+        items.push(...list.items)
+        cursor = list.cursor
+    } while (cursor)
+
+    return items
+}
+
+export const fetchAllReviewLevels = () => fetchAllReviewItems<LevelItem>('levels')
+
+export const fetchAllReviewBackgrounds = () => fetchAllReviewItems<BackgroundItem>('backgrounds')
+
+export const fetchAllReviewSkins = () => fetchAllReviewItems<SkinItem>('skins')
+
+export const fetchAllReviewEffects = () => fetchAllReviewItems<EffectItem>('effects')
+
+export const fetchAllReviewParticles = () => fetchAllReviewItems<ParticleItem>('particles')
 
 export const fetchReplays = async () => {
     const list = await sonolusGet<ServerItemList<ReplayItem>>('/replays/list')
@@ -195,6 +231,10 @@ export const fetchSkinDetails = async (name: string, sonolusSession?: string) =>
 
 export const fetchEffectDetails = async (name: string, sonolusSession?: string) => {
     return sonolusGet<ServerItemDetails<EffectItem>>(`/effects/${name}`, sonolusSession)
+}
+
+export const fetchParticleDetails = async (name: string, sonolusSession?: string) => {
+    return sonolusGet<ServerItemDetails<ParticleItem>>(`/particles/${name}`, sonolusSession)
 }
 
 export const fetchReplayDetails = async (name: string, sonolusSession?: string) => {

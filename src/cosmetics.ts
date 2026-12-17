@@ -1,16 +1,22 @@
 import { AttachmentBuilder, Client, EmbedBuilder, SendableChannels } from 'discord.js'
 import { setTimeout } from 'node:timers/promises'
 import {
+    fetchAllReviewBackgrounds,
+    fetchAllReviewEffects,
+    fetchAllReviewParticles,
+    fetchAllReviewSkins,
     fetchBackgroundDetails,
     fetchBackgrounds,
     fetchEffectDetails,
     fetchEffects,
+    fetchParticleDetails,
+    fetchParticles,
     fetchSkinDetails,
     fetchSkins,
 } from './client.js'
 import { config } from './config.js'
 import { localize } from './localize.js'
-import { state } from './state.js'
+import { CosmeticReviewType, state } from './state.js'
 import { cleanUsername, getChannels, sendToChannels } from './utils.js'
 
 const prepareImage = async (url: string) => {
@@ -282,9 +288,158 @@ const processEffects = async (channels: SendableChannels[]) => {
     }
 }
 
+const processParticles = async (channels: SendableChannels[]) => {
+    const particles = await fetchParticles()
+    if (!particles) return
+
+    const newParticles = particles.filter((p) => !state.hasParticle(p.name))
+    if (newParticles.length > 0) {
+        console.log(`[Cosmetics] Found ${newParticles.length} new particle(s) to post.`)
+    }
+
+    for (const particle of particles) {
+        if (state.hasParticle(particle.name)) continue
+
+        try {
+            console.log(
+                `[Cosmetics] Processing new particles: ${particle.name} (${particle.title})`,
+            )
+            state.addParticle(particle.name)
+
+            const details = await fetchParticleDetails(particle.name)
+            const item = details?.item ?? particle
+
+            const embed = new EmbedBuilder().setColor(0x3498db)
+            const files: AttachmentBuilder[] = []
+
+            const tagList = formatTags(item.tags)
+            const particleUrl = `${config.serverUrl}/particles/${item.name}`
+            const particleLink = `[${item.title}](${particleUrl})`
+
+            const { cleanedDescription, keywords } = extractKeywords(details?.description ?? '')
+
+            let descriptionText = `### ${particleLink}\nBy: ***${cleanUsername(item.author)}***\n`
+            if (item.subtitle && item.subtitle !== item.title) {
+                descriptionText += `*${item.subtitle}*\n`
+            }
+            if (cleanedDescription) {
+                descriptionText += `\n${cleanedDescription}`
+            }
+
+            embed.setTitle(`🎉 *NEW PARTICLES RELEASE* 🎉`)
+            embed.setDescription(descriptionText)
+            if (keywords) {
+                embed.addFields({ name: 'Keywords', value: keywords })
+            }
+            if (tagList) {
+                embed.addFields({ name: 'Tags', value: tagList })
+            }
+
+            const imageUrl = item.thumbnail.url !== '' ? item.thumbnail.url : item.texture.url
+            if (imageUrl) {
+                try {
+                    const imageBuffer = await prepareImage(imageUrl)
+                    if (imageBuffer) {
+                        const attachment = new AttachmentBuilder(imageBuffer, {
+                            name: 'particle.png',
+                        })
+                        files.push(attachment)
+                        embed.setImage('attachment://particle.png')
+                    } else {
+                        embed.setImage(imageUrl)
+                    }
+                } catch (e) {
+                    console.error(
+                        'Failed to fetch image buffer for particles, falling back to url',
+                        e,
+                    )
+                    embed.setImage(imageUrl)
+                }
+            }
+
+            await sendToChannels(channels, { embeds: [embed], files })
+            console.log(`[Cosmetics] Successfully posted particles: ${item.name}`)
+        } catch (error) {
+            console.error(`Failed to process particles ${particle.name}:`, error)
+        }
+    }
+}
+
+type ReviewCosmeticConfig = {
+    type: CosmeticReviewType
+    label: string
+    urlPath: string
+    fetchReviewItems: () => Promise<{ name: string; title: string; author: string }[] | undefined>
+}
+
+const reviewCosmeticConfigs: ReviewCosmeticConfig[] = [
+    {
+        type: 'backgrounds',
+        label: 'Background',
+        urlPath: 'backgrounds',
+        fetchReviewItems: fetchAllReviewBackgrounds,
+    },
+    {
+        type: 'skins',
+        label: 'Skin',
+        urlPath: 'skins',
+        fetchReviewItems: fetchAllReviewSkins,
+    },
+    {
+        type: 'effects',
+        label: 'SFX',
+        urlPath: 'effects',
+        fetchReviewItems: fetchAllReviewEffects,
+    },
+    {
+        type: 'particles',
+        label: 'Particles',
+        urlPath: 'particles',
+        fetchReviewItems: fetchAllReviewParticles,
+    },
+]
+
+const processReviewCosmetics = async (channels: SendableChannels[]) => {
+    for (const { type, label, urlPath, fetchReviewItems } of reviewCosmeticConfigs) {
+        const items = await fetchReviewItems()
+        if (!items) continue
+
+        const currentNames = new Set(items.map((item) => item.name))
+        for (const trackedName of state.getReviewCosmetics(type)) {
+            if (!currentNames.has(trackedName)) {
+                state.removeReviewCosmetic(type, trackedName)
+            }
+        }
+
+        const newItems = items.filter((item) => !state.hasReviewCosmetic(type, item.name))
+        if (newItems.length > 0) {
+            console.log(
+                `[Cosmetics] Found ${newItems.length} new ${label} submission(s) in review.`,
+            )
+        }
+
+        for (const item of newItems) {
+            try {
+                console.log(`[Cosmetics] Processing review ${label}: ${item.name} (${item.title})`)
+                state.addReviewCosmetic(type, item.name)
+
+                const itemUrl = `${config.serverUrl}/${urlPath}/${item.name}`
+                const title = item.title || item.name
+                const author = cleanUsername(item.author) || 'Unknown'
+                const message = `🔍 New **${label}** available for review: **[${title}](<${itemUrl}>)** by **${author}**`
+
+                await sendToChannels(channels, message)
+                console.log(`[Cosmetics] Successfully posted review ${label}: ${item.name}`)
+            } catch (error) {
+                console.error(`Failed to process review ${label} ${item.name}:`, error)
+            }
+        }
+    }
+}
+
 export const updateCosmetics = async (client: Client<true>) => {
     while (true) {
-        console.log('[Cosmetics] Checking for background, skin, and SFX updates...')
+        console.log('[Cosmetics] Checking for cosmetic releases and review submissions...')
         const channels = await getChannels(client, config.cosmeticChannels ?? [])
         if (channels.length === 0) {
             console.warn(
@@ -294,6 +449,8 @@ export const updateCosmetics = async (client: Client<true>) => {
             await processBackgrounds(channels)
             await processSkins(channels)
             await processEffects(channels)
+            await processParticles(channels)
+            await processReviewCosmetics(channels)
         }
 
         console.log(`[Cosmetics] Check complete. Next check in ${config.interval / 1000}s.`)
