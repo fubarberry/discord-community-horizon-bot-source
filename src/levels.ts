@@ -13,6 +13,7 @@ import {
     getForumChannels,
     getForumThread,
     sendToChannels,
+    truncateDescription,
 } from './utils.js'
 
 const prepareCover = async (url: string) => {
@@ -116,8 +117,13 @@ export const updateLevels = async (client: Client<true>) => {
                         const { cleanedDescription, keywords } = extractKeywords(
                             details?.description ?? '',
                         )
-                        const showLength = !cleanedDescription.toLowerCase().includes('length')
-                        const showCombo = !cleanedDescription.toLowerCase().includes('combo')
+                        const truncatedDescription = truncateDescription(
+                            cleanedDescription,
+                            undefined,
+                            levelUrl,
+                        )
+                        const showLength = !truncatedDescription.toLowerCase().includes('length')
+                        const showCombo = !truncatedDescription.toLowerCase().includes('combo')
 
                         let descriptionText =
                             `### [${levelLink}](${levelUrl})\n` +
@@ -130,8 +136,8 @@ export const updateLevels = async (client: Client<true>) => {
                             descriptionText += `Max Combo: ${maxCombo}\n`
                         }
 
-                        if (cleanedDescription) {
-                            descriptionText += `\n${cleanedDescription}`
+                        if (truncatedDescription) {
+                            descriptionText += `\n${truncatedDescription}`
                         }
 
                         embed.setTitle(`🎉 *NEW CHART RELEASE* 🎉`)

@@ -63,6 +63,35 @@ export const cleanUsername = (name?: string): string => {
     return name.replace(/^##:?\s*/, '').trim()
 }
 
+export const MAX_ANNOUNCEMENT_DESCRIPTION_LENGTH = 600
+
+export const truncateDescription = (
+    description: string,
+    maxLength = MAX_ANNOUNCEMENT_DESCRIPTION_LENGTH,
+    url?: string,
+): string => {
+    const trimmed = description.trim()
+    const chars = Array.from(trimmed)
+    if (chars.length <= maxLength) return trimmed
+
+    const notice = url ? `...\n*(Truncated — [read more](${url}))*` : '...'
+    const visibleSuffixLength = url ? '...\n(Truncated — read more)'.length : '...'.length
+    const budget = Math.max(1, maxLength - visibleSuffixLength)
+
+    let sliced = chars.slice(0, budget).join('')
+    const lastBreak = Math.max(sliced.lastIndexOf('\n'), sliced.lastIndexOf(' '))
+    if (lastBreak > sliced.length * 0.5) {
+        sliced = sliced.slice(0, lastBreak)
+    }
+
+    sliced = sliced.trimEnd()
+    if ((sliced.match(/```/g)?.length ?? 0) % 2 === 1) {
+        sliced += '\n```'
+    }
+
+    return `${sliced}${notice}`
+}
+
 const userSearchCache = new Map<string, { id?: string; timestamp: number }>()
 
 export const findDiscordUserBySonolusName = async (guild: Guild, sonolusName: string) => {

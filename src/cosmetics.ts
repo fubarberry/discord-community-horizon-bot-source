@@ -17,7 +17,7 @@ import {
 import { config } from './config.js'
 import { localize } from './localize.js'
 import { CosmeticReviewType, state } from './state.js'
-import { cleanUsername, getChannels, sendToChannels } from './utils.js'
+import { cleanUsername, getChannels, sendToChannels, truncateDescription } from './utils.js'
 
 const prepareImage = async (url: string) => {
     try {
@@ -96,13 +96,14 @@ const processBackgrounds = async (channels: SendableChannels[]) => {
             const bgLink = `[${item.title}](${bgUrl})`
 
             const { cleanedDescription, keywords } = extractKeywords(details?.description ?? '')
+            const truncatedDescription = truncateDescription(cleanedDescription, undefined, bgUrl)
 
             let descriptionText = `### ${bgLink}\nBy: ***${cleanUsername(item.author)}***\n`
             if (item.subtitle && item.subtitle !== item.title) {
                 descriptionText += `*${item.subtitle}*\n`
             }
-            if (cleanedDescription) {
-                descriptionText += `\n${cleanedDescription}`
+            if (truncatedDescription) {
+                descriptionText += `\n${truncatedDescription}`
             }
 
             embed.setTitle(`🎉 *NEW BACKGROUND RELEASE* 🎉`)
@@ -171,13 +172,14 @@ const processSkins = async (channels: SendableChannels[]) => {
             const skinLink = `[${item.title}](${skinUrl})`
 
             const { cleanedDescription, keywords } = extractKeywords(details?.description ?? '')
+            const truncatedDescription = truncateDescription(cleanedDescription, undefined, skinUrl)
 
             let descriptionText = `### ${skinLink}\nBy: ***${cleanUsername(item.author)}***\n`
             if (item.subtitle && item.subtitle !== item.title) {
                 descriptionText += `*${item.subtitle}*\n`
             }
-            if (cleanedDescription) {
-                descriptionText += `\n${cleanedDescription}`
+            if (truncatedDescription) {
+                descriptionText += `\n${truncatedDescription}`
             }
 
             embed.setTitle(`🎉 *NEW SKIN RELEASE* 🎉`)
@@ -243,13 +245,18 @@ const processEffects = async (channels: SendableChannels[]) => {
             const effectLink = `[${item.title}](${effectUrl})`
 
             const { cleanedDescription, keywords } = extractKeywords(details?.description ?? '')
+            const truncatedDescription = truncateDescription(
+                cleanedDescription,
+                undefined,
+                effectUrl,
+            )
 
             let descriptionText = `### ${effectLink}\nBy: ***${cleanUsername(item.author)}***\n`
             if (item.subtitle && item.subtitle !== item.title) {
                 descriptionText += `*${item.subtitle}*\n`
             }
-            if (cleanedDescription) {
-                descriptionText += `\n${cleanedDescription}`
+            if (truncatedDescription) {
+                descriptionText += `\n${truncatedDescription}`
             }
 
             embed.setTitle(`🎉 *NEW SFX RELEASE* 🎉`)
@@ -317,13 +324,18 @@ const processParticles = async (channels: SendableChannels[]) => {
             const particleLink = `[${item.title}](${particleUrl})`
 
             const { cleanedDescription, keywords } = extractKeywords(details?.description ?? '')
+            const truncatedDescription = truncateDescription(
+                cleanedDescription,
+                undefined,
+                particleUrl,
+            )
 
             let descriptionText = `### ${particleLink}\nBy: ***${cleanUsername(item.author)}***\n`
             if (item.subtitle && item.subtitle !== item.title) {
                 descriptionText += `*${item.subtitle}*\n`
             }
-            if (cleanedDescription) {
-                descriptionText += `\n${cleanedDescription}`
+            if (truncatedDescription) {
+                descriptionText += `\n${truncatedDescription}`
             }
 
             embed.setTitle(`🎉 *NEW PARTICLES RELEASE* 🎉`)
