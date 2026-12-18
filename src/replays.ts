@@ -1,13 +1,13 @@
 import { ReplayData, ReplayItem } from '@sonolus/core'
 import { Client, ColorResolvable, EmbedBuilder } from 'discord.js'
-import { setTimeout } from 'node:timers/promises'
 import { fetchRecord, fetchReplayData, fetchReplays } from './client.js'
 import { config } from './config.js'
+import { runPeriodic } from './periodic.js'
 import { state } from './state.js'
 import { cleanUsername, getChannels, getGradeInfo, sendToChannels } from './utils.js'
 
 export const updateReplays = async (client: Client<true>) => {
-    while (true) {
+    await runPeriodic('replays', config.interval, async () => {
         console.log('[Replays] Checking for replay updates...')
         const channels = await getChannels(client, config.replayChannels)
         if (channels.length === 0) {
@@ -48,8 +48,7 @@ export const updateReplays = async (client: Client<true>) => {
         }
 
         console.log(`[Replays] Check complete. Next check in ${config.interval / 1000}s.`)
-        await setTimeout(config.interval)
-    }
+    })
 }
 
 export const formatStatLine = (label: string, value: number, maxDigits: number): string => {
