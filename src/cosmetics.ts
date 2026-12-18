@@ -1,5 +1,4 @@
 import { AttachmentBuilder, Client, EmbedBuilder, SendableChannels } from 'discord.js'
-import { setTimeout } from 'node:timers/promises'
 import {
     fetchAllReviewBackgrounds,
     fetchAllReviewEffects,
@@ -16,6 +15,7 @@ import {
 } from './client.js'
 import { config } from './config.js'
 import { localize } from './localize.js'
+import { runPeriodic } from './periodic.js'
 import { CosmeticReviewType, state } from './state.js'
 import { cleanUsername, getChannels, sendToChannels, truncateDescription } from './utils.js'
 
@@ -450,7 +450,7 @@ const processReviewCosmetics = async (channels: SendableChannels[]) => {
 }
 
 export const updateCosmetics = async (client: Client<true>) => {
-    while (true) {
+    await runPeriodic('cosmetics', config.interval, async () => {
         console.log('[Cosmetics] Checking for cosmetic releases and review submissions...')
         const channels = await getChannels(client, config.cosmeticChannels ?? [])
         if (channels.length === 0) {
@@ -466,6 +466,5 @@ export const updateCosmetics = async (client: Client<true>) => {
         }
 
         console.log(`[Cosmetics] Check complete. Next check in ${config.interval / 1000}s.`)
-        await setTimeout(config.interval)
-    }
+    })
 }

@@ -1,10 +1,10 @@
 import { LevelData, LevelItem, ServerItemDetails } from '@sonolus/core'
 import { AttachmentBuilder, Client, EmbedBuilder } from 'discord.js'
-import { setTimeout } from 'node:timers/promises'
 import { fetchAllReviewLevels, fetchLevelData, fetchLevelDetails, fetchLevels } from './client.js'
 import { config } from './config.js'
 import { fixLevelTags } from './fixTagsCommand.js'
 import { localize } from './localize.js'
+import { runPeriodic } from './periodic.js'
 import { state } from './state.js'
 import {
     cleanUsername,
@@ -42,7 +42,7 @@ const prepareCover = async (url: string) => {
 }
 
 export const updateLevels = async (client: Client<true>) => {
-    while (true) {
+    await runPeriodic('levels', config.interval, async () => {
         console.log('[Levels] Checking for level updates...')
         const channels = await getChannels(client, config.levelChannels)
         if (channels.length === 0) {
@@ -177,12 +177,11 @@ export const updateLevels = async (client: Client<true>) => {
             }
         }
         console.log(`[Levels] Check complete. Next check in ${config.interval / 1000}s.`)
-        await setTimeout(config.interval)
-    }
+    })
 }
 
 export const updateReviewLevels = async (client: Client<true>) => {
-    while (true) {
+    await runPeriodic('review-levels', config.interval, async () => {
         console.log('[ReviewLevels] Checking for review level updates...')
         const channels = await getForumChannels(client, config.reviewChannels)
         if (channels.length === 0) {
@@ -366,8 +365,7 @@ export const updateReviewLevels = async (client: Client<true>) => {
             }
         }
         console.log(`[ReviewLevels] Check complete. Next check in ${config.interval / 1000}s.`)
-        await setTimeout(config.interval)
-    }
+    })
 }
 
 const calculateStats = (data?: LevelData) => {
