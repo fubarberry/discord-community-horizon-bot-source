@@ -20,6 +20,7 @@ import { metadataCommand } from './metadataCommand.js'
 import { qrCommand } from './qrCommand.js'
 import { refreshCommand } from './refreshCommand.js'
 import { replayCommand } from './replayCommand.js'
+import { updateCommand } from './updateCommand.js'
 import { cleanUsername, getLetterScore } from './utils.js'
 
 export const commands = [
@@ -37,6 +38,7 @@ export const commands = [
     fixTagsCommand.data,
     fixBitrateCommand.data,
     refreshCommand.data,
+    updateCommand.data,
 ]
 
 export const registerCommands = async (client: Client<true>) => {
@@ -75,6 +77,8 @@ export const setupInteractionHandler = (client: Client<true>) => {
             await fixBitrateCommand.execute(interaction)
         } else if (interaction.commandName === 'refresh') {
             await refreshCommand.execute(interaction)
+        } else if (interaction.commandName === 'update') {
+            await updateCommand.execute(interaction)
         }
     })
 }
