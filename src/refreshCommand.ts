@@ -25,7 +25,7 @@ export const refreshCommand = {
             return
         }
 
-        await interaction.deferReply()
+        await interaction.deferReply({ ephemeral: true })
 
         try {
             const known = getPeriodicCheckNames()
