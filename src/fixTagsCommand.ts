@@ -11,6 +11,7 @@ import { getOrRequestSession } from './auth.js'
 import { fetchLevelDetails, submitLevel } from './client.js'
 import { config } from './config.js'
 import { localize } from './localize.js'
+import { parseLevelIdSelection } from './objectId.js'
 import { state } from './state.js'
 
 // Tag group definition in strict priority/ordering sequence
@@ -313,9 +314,7 @@ export const fixLevelTags = async (
         const tagGroups = getTagGroupsConfig()
         // Map new tags to option values if option values exist
         if (tagsOption && 'values' in tagsOption && Array.isArray(tagsOption.values)) {
-            const usesNumericIds = tagsOption.values.every((v) =>
-                /^\d+$/.test(v.name.trim()),
-            )
+            const usesNumericIds = tagsOption.values.every((v) => /^\d+$/.test(v.name.trim()))
 
             for (const newTag of tagResult.newTags) {
                 const targetRaw = (newTag.title ?? '').toLowerCase().trim()
@@ -407,38 +406,6 @@ export const fixLevelTags = async (
     }
 }
 
-/**
- * Parse single IDs, ranges (e.g. "1-50"), or comma-separated lists of IDs/ranges.
- */
-
-export const parseLevelIdRanges = (input: string): Set<number> => {
-    const ids = new Set<number>()
-    const parts = input.split(',').map((p) => p.trim())
-
-    for (const part of parts) {
-        if (!part) continue
-        if (part.includes('-')) {
-            const [startStr = '', endStr = ''] = part.split('-').map((s) => s.trim())
-            const start = parseInt(startStr, 10)
-            const end = parseInt(endStr, 10)
-            if (!isNaN(start) && !isNaN(end)) {
-                const min = Math.min(start, end)
-                const max = Math.max(start, end)
-                for (let i = min; i <= max; i++) {
-                    ids.add(i)
-                }
-            }
-        } else {
-            const val = parseInt(part, 10)
-            if (!isNaN(val)) {
-                ids.add(val)
-            }
-        }
-    }
-
-    return ids
-}
-
 export const fixTagsCommand = {
     data: new SlashCommandBuilder()
         .setName('fixtags')
@@ -449,7 +416,7 @@ export const fixTagsCommand = {
         .addStringOption((option) =>
             option
                 .setName('id')
-                .setDescription('Level ID or range (e.g. 5 or 1-50)')
+                .setDescription('Level ID, range, or chart link (e.g. 5, 1-50, or a Coconut link)')
                 .setRequired(false),
         ),
 
@@ -470,13 +437,12 @@ export const fixTagsCommand = {
         const targetLevelNames: string[] = []
 
         if (rawIdOption) {
-            const targetIds = parseLevelIdRanges(rawIdOption)
-            if (targetIds.size === 0) {
-                await interaction.editReply(
-                    `Invalid level ID format "${rawIdOption}". Example formats: 5, 1-50, 1-10, 15-20`,
-                )
+            const parsedIds = parseLevelIdSelection(rawIdOption, config.serverUrl)
+            if (!parsedIds.ok) {
+                await interaction.editReply(parsedIds.error)
                 return
             }
+            const targetIds = parsedIds.ids
 
             try {
                 const allFiles = readdirSync(path.join('state', 'levels'))

@@ -1,11 +1,11 @@
 import { LevelData } from '@sonolus/core'
 import { CommandInteraction, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js'
 import { createHash } from 'node:crypto'
-import { readdirSync } from 'node:fs'
-import path from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { getOrRequestSession } from './auth.js'
 import { fetchLevelDetails, submitLevel, uploadLevelFile } from './client.js'
+import { config } from './config.js'
+import { findTrackedLevelName, parseObjectId } from './objectId.js'
 import { state } from './state.js'
 
 export const changeHpCommand = {
@@ -19,7 +19,9 @@ export const changeHpCommand = {
         .addStringOption((option) =>
             option
                 .setName('level-id')
-                .setDescription('The ID of the level (not required inside a review thread)')
+                .setDescription(
+                    'Level ID or Coconut/Sonolus chart link (not required inside a review thread)',
+                )
                 .setRequired(false),
         ),
 
@@ -41,15 +43,20 @@ export const changeHpCommand = {
 
         let levelName = ''
         if (levelId) {
-            try {
-                const levels = readdirSync(path.join('state', 'levels'))
-                const suffix = `-${levelId}`
-                const match = levels.find((n) => n.endsWith(suffix))
+            const parsed = parseObjectId(levelId, 'levels', config.serverUrl)
+            if (!parsed.ok) {
+                await interaction.editReply(parsed.error)
+                return
+            }
 
+            try {
+                const match = findTrackedLevelName(parsed.value.id, parsed.value.name)
                 if (match) {
                     levelName = match
                 } else {
-                    await interaction.editReply(`Could not find a level matching ID "${levelId}".`)
+                    await interaction.editReply(
+                        `Could not find a level matching ID "${parsed.value.id}".`,
+                    )
                     return
                 }
             } catch (error) {

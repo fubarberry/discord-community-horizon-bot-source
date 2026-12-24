@@ -3,6 +3,8 @@ import { CommandInteraction, EmbedBuilder, SlashCommandBuilder } from 'discord.j
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fetchRecord, fetchReplayData, fetchReplayDetails, fetchReplaysPage } from './client.js'
+import { config } from './config.js'
+import { parseObjectId } from './objectId.js'
 import { createAnnouncementEmbed } from './replays.js'
 import { state } from './state.js'
 import { cleanUsername } from './utils.js'
@@ -41,12 +43,11 @@ export const replayCommand = {
     data: new SlashCommandBuilder()
         .setName('replay')
         .setDescription('Retrieve replay information')
-        .addIntegerOption((option) =>
+        .addStringOption((option) =>
             option
                 .setName('id')
-                .setDescription('The ID of the replay')
-                .setRequired(false)
-                .setMinValue(1),
+                .setDescription('Replay ID or Coconut/Sonolus replay link')
+                .setRequired(false),
         )
         .addStringOption((option) =>
             option
@@ -61,11 +62,11 @@ export const replayCommand = {
     async execute(interaction: CommandInteraction) {
         if (!interaction.isChatInputCommand()) return
 
-        const id = interaction.options.getInteger('id')
+        const rawId = interaction.options.getString('id')
         const sonolusUsername = interaction.options.getString('sonolus_username')
         const discordUser = interaction.options.getUser('discord_user')
 
-        const optionsCount = [id, sonolusUsername, discordUser].filter((o) => o !== null).length
+        const optionsCount = [rawId, sonolusUsername, discordUser].filter((o) => o !== null).length
         if (optionsCount === 0) {
             await interaction.reply({
                 content:
@@ -87,7 +88,14 @@ export const replayCommand = {
         await interaction.deferReply()
 
         // 1. ID Option
-        if (id !== null) {
+        if (rawId !== null) {
+            const parsed = parseObjectId(rawId, 'replays', config.serverUrl)
+            if (!parsed.ok) {
+                await interaction.editReply(parsed.error)
+                return
+            }
+
+            const id = parsed.value.id
             let prefix = ''
             try {
                 const levels = readdirSync(join('state', 'levels'))
@@ -103,7 +111,7 @@ export const replayCommand = {
                 prefix = 'coconut-aurora-eclipse' // fallback prefix
             }
 
-            const replayName = `${prefix}-${id}`
+            const replayName = parsed.value.name ?? `${prefix}-${id}`
             try {
                 const details = await fetchReplayDetails(replayName)
                 if (!details) {
