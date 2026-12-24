@@ -22,6 +22,12 @@ import { postChartCommand } from './postChartCommand.js'
 import { qrCommand } from './qrCommand.js'
 import { refreshCommand } from './refreshCommand.js'
 import { replayCommand } from './replayCommand.js'
+import {
+    approveCommand,
+    handleReviewContextMenu,
+    handleReviewModal,
+    rejectCommand,
+} from './reviewCommand.js'
 import { updateCommand } from './updateCommand.js'
 import { cleanUsername, getLetterScore } from './utils.js'
 
@@ -47,6 +53,8 @@ export const commands = [
     fixBitrateCommand.data,
     refreshCommand.data,
     updateCommand.data,
+    approveCommand.data,
+    rejectCommand.data,
 ]
 
 export const registerCommands = async (client: Client<true>) => {
@@ -65,6 +73,18 @@ export const registerCommands = async (client: Client<true>) => {
 export const setupInteractionHandler = (client: Client<true>) => {
     // eslint-disable-next-line @typescript-eslint/no-misused-promises
     client.on(Events.InteractionCreate, async (interaction) => {
+        if (interaction.isModalSubmit()) {
+            await handleReviewModal(interaction)
+            return
+        }
+
+        if (interaction.isMessageContextMenuCommand()) {
+            if (interaction.commandName === 'Approve' || interaction.commandName === 'Reject') {
+                await handleReviewContextMenu(interaction)
+            }
+            return
+        }
+
         if (!interaction.isChatInputCommand()) return
 
         if (interaction.commandName === 'challenge-replays') {

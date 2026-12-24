@@ -19,6 +19,62 @@ import { runPeriodic } from './periodic.js'
 import { CosmeticReviewType, state } from './state.js'
 import { cleanUsername, getChannels, sendToChannels, truncateDescription } from './utils.js'
 
+const imageExtension = (bytes: Buffer): string => {
+    if (
+        bytes.length >= 8 &&
+        bytes[0] === 0x89 &&
+        bytes[1] === 0x50 &&
+        bytes[2] === 0x4e &&
+        bytes[3] === 0x47
+    ) {
+        return 'png'
+    }
+    if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+        return 'jpg'
+    }
+    if (
+        bytes.length >= 6 &&
+        bytes[0] === 0x47 &&
+        bytes[1] === 0x49 &&
+        bytes[2] === 0x46 &&
+        bytes[3] === 0x38
+    ) {
+        return 'gif'
+    }
+    if (
+        bytes.length >= 12 &&
+        bytes[0] === 0x52 &&
+        bytes[1] === 0x49 &&
+        bytes[2] === 0x46 &&
+        bytes[3] === 0x46 &&
+        bytes[8] === 0x57 &&
+        bytes[9] === 0x45 &&
+        bytes[10] === 0x42 &&
+        bytes[11] === 0x50
+    ) {
+        return 'webp'
+    }
+    return 'png'
+}
+
+const attachImage = async (
+    url: string,
+    basename: string,
+    files: AttachmentBuilder[],
+): Promise<string | undefined> => {
+    try {
+        const imageBuffer = await prepareImage(url)
+        if (imageBuffer) {
+            const name = `${basename}.${imageExtension(imageBuffer)}`
+            files.push(new AttachmentBuilder(imageBuffer, { name }))
+            return `attachment://${name}`
+        }
+    } catch (e) {
+        console.error(`Failed to fetch image buffer for ${basename}, falling back to url`, e)
+    }
+    return url
+}
+
 const prepareImage = async (url: string) => {
     try {
         const response = await fetch(url, { signal: AbortSignal.timeout(config.timeout) })
@@ -115,26 +171,20 @@ const processBackgrounds = async (channels: SendableChannels[]) => {
                 embed.addFields({ name: 'Tags', value: tagList })
             }
 
+            let thumbnail: string | undefined
+            if (item.thumbnail.url) {
+                thumbnail = await attachImage(item.thumbnail.url, 'thumbnail', files)
+                if (thumbnail) embed.setThumbnail(thumbnail)
+            }
             const imageUrl = item.image.url !== '' ? item.image.url : item.thumbnail.url
-            if (imageUrl) {
-                try {
-                    const imageBuffer = await prepareImage(imageUrl)
-                    if (imageBuffer) {
-                        const attachment = new AttachmentBuilder(imageBuffer, {
-                            name: 'background.png',
-                        })
-                        files.push(attachment)
-                        embed.setImage('attachment://background.png')
-                    } else {
-                        embed.setImage(imageUrl)
-                    }
-                } catch (e) {
-                    console.error(
-                        'Failed to fetch image buffer for background, falling back to url',
-                        e,
-                    )
-                    embed.setImage(imageUrl)
-                }
+            if (imageUrl && imageUrl !== item.thumbnail.url) {
+                const image = await attachImage(imageUrl, 'background', files)
+                if (image) embed.setImage(image)
+            } else if (thumbnail) {
+                embed.setImage(thumbnail)
+            } else if (imageUrl) {
+                const image = await attachImage(imageUrl, 'background', files)
+                if (image) embed.setImage(image)
             }
 
             await sendToChannels(channels, { embeds: [embed], files })
@@ -377,11 +427,19 @@ const processParticles = async (channels: SendableChannels[]) => {
     }
 }
 
+type ReviewCosmeticItem = {
+    name: string
+    title: string
+    author: string
+    thumbnail?: { url?: string | null }
+    image?: { url?: string | null }
+}
+
 type ReviewCosmeticConfig = {
     type: CosmeticReviewType
     label: string
     urlPath: string
-    fetchReviewItems: () => Promise<{ name: string; title: string; author: string }[] | undefined>
+    fetchReviewItems: () => Promise<ReviewCosmeticItem[] | undefined>
 }
 
 const reviewCosmeticConfigs: ReviewCosmeticConfig[] = [
@@ -440,7 +498,31 @@ const processReviewCosmetics = async (channels: SendableChannels[]) => {
                 const author = cleanUsername(item.author) || 'Unknown'
                 const message = `🔍 New **${label}** available for review: **[${title}](<${itemUrl}>)** by **${author}**`
 
-                await sendToChannels(channels, message)
+                const files: AttachmentBuilder[] = []
+                const embed = new EmbedBuilder().setColor(0xffaa00)
+                const thumbnailUrl = item.thumbnail?.url ?? undefined
+                let thumbnail: string | undefined
+                if (thumbnailUrl) {
+                    thumbnail = await attachImage(thumbnailUrl, 'thumbnail', files)
+                    if (thumbnail) embed.setThumbnail(thumbnail)
+                }
+                if (type === 'backgrounds') {
+                    const imageUrl = item.image?.url ?? undefined
+                    if (imageUrl && imageUrl !== thumbnailUrl) {
+                        const image = await attachImage(imageUrl, 'background', files)
+                        if (image) embed.setImage(image)
+                    } else if (thumbnail) {
+                        embed.setImage(thumbnail)
+                    }
+                } else if (thumbnail) {
+                    embed.setImage(thumbnail)
+                }
+
+                await sendToChannels(channels, {
+                    content: message,
+                    embeds: thumbnail || files.length > 0 ? [embed] : [],
+                    files,
+                })
                 console.log(`[Cosmetics] Successfully posted review ${label}: ${item.name}`)
             } catch (error) {
                 console.error(`Failed to process review ${label} ${item.name}:`, error)

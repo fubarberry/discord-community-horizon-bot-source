@@ -243,6 +243,10 @@ export const fetchParticleDetails = async (name: string, sonolusSession?: string
     return sonolusGet<ServerItemDetails<ParticleItem>>(`/particles/${name}`, sonolusSession)
 }
 
+export const fetchItemDetails = async <T>(kind: string, name: string, sonolusSession?: string) => {
+    return sonolusGet<ServerItemDetails<T>>(`/${kind}/${name}`, sonolusSession)
+}
+
 export const fetchReplayDetails = async (name: string, sonolusSession?: string) => {
     return sonolusGet<ServerItemDetails<ReplayItem>>(`/replays/${name}`, sonolusSession)
 }
@@ -507,6 +511,37 @@ export const createLevel = async (values: string, sonolusSession?: string) => {
     }
 
     return (await response.json()) as ServerCreateItemResponse
+}
+
+export const submitItemAction = async (
+    kind: string,
+    name: string,
+    values: string,
+    sonolusSession?: string,
+) => {
+    const headers = {
+        ...sonolusAuthHeaders(sonolusSession),
+        'Content-Type': 'application/json',
+    }
+
+    const response = await fetch(`${config.serverUrl}/sonolus/${kind}/${name}/submit`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ values }),
+        signal: AbortSignal.timeout(config.timeout),
+    })
+
+    if (!response.ok) {
+        await throwSonolusMutationError(response, `submit ${kind} action`)
+    }
+
+    return (await response.json()) as {
+        key: string
+        hashes: string[]
+        shouldUpdateItem?: boolean
+        shouldRemoveItem?: boolean
+        shouldNavigateToItem?: string
+    }
 }
 
 export const uploadCreatedLevelFiles = async (

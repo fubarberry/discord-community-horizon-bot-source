@@ -1,11 +1,11 @@
-import { AttachmentBuilder, CommandInteraction, EmbedBuilder } from 'discord.js'
+import { AttachmentBuilder, EmbedBuilder, RepliableInteraction } from 'discord.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout } from 'node:timers/promises'
 import { config } from './config.js'
 import { state } from './state.js'
 
 export const getOrRequestSession = async (
-    interaction: CommandInteraction,
+    interaction: RepliableInteraction,
     forceNew = false,
 ): Promise<string | null> => {
     const discordId = interaction.user.id
