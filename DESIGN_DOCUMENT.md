@@ -12,7 +12,7 @@ The **Horizon Bot** is a specialized Discord bot tailored for the Sonolus rhythm
 1. **Automated Chart Announcements**: Polling the Sonolus API for newly published levels, automatically validating and sorting their tags into standard groups, calculating level stats (note count, duration, BPMs), and broadcasting rich visual announcement embeds with custom cover art to Discord channels.
 2. **Review Forum Automation**: Managing community chart review submissions by automatically creating and synchronizing Discord Forum threads for levels undergoing review, fuzzy-matching level authors to Discord server members for mention pings, and archiving threads when charts leave the review queue.
 3. **Replay & Leaderboard Tracking**: Monitoring newly uploaded game replays, evaluating player accuracy down to sub-millisecond precision (Perfect+, accuracy offsets, grade tiers), and posting leaderboard record breaks to replay channels.
-4. **Moderation & Chart Maintenance Commands**: Providing administrative slash commands to probe level media metadata (`/metadata` via `ffprobe`), convert variable bitrate audio to Constant Bitrate (`/fixbitrate` via `ffmpeg`), edit level gameplay parameters (`/change-hp`), update a chart's difficulty rating (`/change-level`), replace a chart's LevelData file (`/change-chart`), batch-standardize chart tags (`/fixtags`), and link Discord accounts to Sonolus profiles (`/link`). Slash commands that take a level or replay ID also accept a Coconut/Sonolus object link, parsed by the shared helper in `src/objectId.ts`.
+4. **Moderation & Chart Maintenance Commands**: Providing administrative slash commands to probe level media metadata (`/metadata` via `ffprobe`), convert variable bitrate audio to Constant Bitrate (`/fixbitrate` via `ffmpeg`), edit level gameplay parameters (`/change-hp`), update a chart's difficulty rating (`/change-level`), replace a chart's LevelData file (`/change-chart`), post a new chart (`/post-chart`), batch-standardize chart tags (`/fixtags`), and link Discord accounts to Sonolus profiles (`/link`). Slash commands that take a level or replay ID also accept a Coconut/Sonolus object link, parsed by the shared helper in `src/objectId.ts`.
 
 ---
 
@@ -44,6 +44,7 @@ graph TD
         Cmd_HP["src/changeHpCommand.ts (/change-hp)"]
         Cmd_Level["src/changeLevelCommand.ts (/change-level)"]
         Cmd_Chart["src/changeChartCommand.ts (/change-chart)"]
+        Cmd_Post["src/postChartCommand.ts (/post-chart)"]
         Cmd_Tags["src/fixTagsCommand.ts (/fixtags)"]
         Cmd_Replay["src/replayCommand.ts (/replay)"]
         Cmd_Challenge["src/commands.ts (/challenge-replays)"]
@@ -87,6 +88,7 @@ graph TD
     Commands --> Cmd_HP
     Commands --> Cmd_Level
     Commands --> Cmd_Chart
+    Commands --> Cmd_Post
     Commands --> Cmd_Tags
     Commands --> Cmd_Replay
     Commands --> Cmd_Challenge
@@ -134,6 +136,7 @@ graph TD
 │   ├── changeHpCommand.ts    # Level life/HP parameter modifier and reupload (/change-hp)
 │   ├── changeLevelCommand.ts # Chart difficulty rating updater (/change-level)
 │   ├── changeChartCommand.ts # Chart LevelData replacement and reupload (/change-chart)
+│   ├── postChartCommand.ts   # New chart create/upload using the live server form (/post-chart)
 │   ├── chartFile.ts          # Validates and prepares Sonolus LevelData attachments
 │   ├── objectId.ts           # Shared parser for numeric IDs, item names, and Coconut/Sonolus links
 │   ├── metadataCommand.ts    # Media probing and entity inspection (/metadata)
@@ -241,6 +244,13 @@ The tag standardization system cleans up and organizes chart tags:
 - Accepts gzip-compressed Sonolus LevelData JSON, matching Coconut's client-side `levelData` file check. Uncompressed JSON, `.sus`, and `.usc` files are rejected.
 - Resolves the level from `level-id` (numeric ID or Coconut/Sonolus link) or from the current review thread, matching `/change-hp`.
 - Authenticates, reads the live edit form for the LevelData file field, submits that field's hash, and uploads through `/sonolus/levels/{name}/upload` when the server requests the file.
+
+#### Chart Poster (`src/postChartCommand.ts`)
+- Administrator-only `/post-chart` creates a new level as the signed-in Sonolus account.
+- Required options: `title`, `artists`, `rating`, `cover`, `bgm`, and `data`. Optional: `preview`, `description`, `keywords`, and `tags`.
+- Cover, BGM, and chart data are required even if the live create form marks those files optional, because a playable chart needs them. Preview stays optional unless the live form marks it required.
+- Authenticates, reads `GET /sonolus/levels/info` for the signed-in create form, submits `POST /sonolus/levels/create`, then uploads requested files through `POST /sonolus/levels/upload`.
+- Reuses `src/chartFile.ts` for LevelData validation.
 
 #### Media Metadata Probe (`src/metadataCommand.ts`)
 - Downloads media resources (Cover, BGM, Preview, Data) into `./tmp/`.

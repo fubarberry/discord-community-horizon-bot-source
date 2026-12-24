@@ -18,6 +18,7 @@ import { fixTagsCommand } from './fixTagsCommand.js'
 import { linkCommand } from './linkCommand.js'
 import { metadataCommand } from './metadataCommand.js'
 import { findTrackedLevelName, parseObjectId } from './objectId.js'
+import { postChartCommand } from './postChartCommand.js'
 import { qrCommand } from './qrCommand.js'
 import { refreshCommand } from './refreshCommand.js'
 import { replayCommand } from './replayCommand.js'
@@ -39,6 +40,7 @@ export const commands = [
     changeHpCommand.data,
     changeLevelCommand.data,
     changeChartCommand.data,
+    postChartCommand.data,
     qrCommand.data,
     replayCommand.data,
     fixTagsCommand.data,
@@ -77,6 +79,8 @@ export const setupInteractionHandler = (client: Client<true>) => {
             await changeLevelCommand.execute(interaction)
         } else if (interaction.commandName === 'change-chart') {
             await changeChartCommand.execute(interaction)
+        } else if (interaction.commandName === 'post-chart') {
+            await postChartCommand.execute(interaction)
         } else if (interaction.commandName === 'qr') {
             await qrCommand.execute(interaction)
         } else if (interaction.commandName === 'replay') {
