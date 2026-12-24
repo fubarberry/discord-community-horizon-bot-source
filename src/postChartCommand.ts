@@ -267,7 +267,7 @@ const applyTextLimit = (option: ServerOption, value: string, label: string): str
 
 export const postChartCommand = {
     data: new SlashCommandBuilder()
-        .setName('post-chart')
+        .setName('upload-chart')
         .setDescription('Post a new chart to the Sonolus server as the signed-in account')
         .setDefaultMemberPermissions(null)
         .addStringOption((option) =>
