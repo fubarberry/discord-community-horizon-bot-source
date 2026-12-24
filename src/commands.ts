@@ -8,15 +8,15 @@ import {
     Routes,
     SlashCommandBuilder,
 } from 'discord.js'
-import { readdirSync } from 'node:fs'
-import { join } from 'node:path'
 import { changeHpCommand } from './changeHpCommand.js'
+import { changeLevelCommand } from './changeLevelCommand.js'
 import { fetchAllReplaysForLevel, fetchLevelDetails, fetchReplayData } from './client.js'
 import { config } from './config.js'
 import { fixBitrateCommand } from './fixBitrateCommand.js'
 import { fixTagsCommand } from './fixTagsCommand.js'
 import { linkCommand } from './linkCommand.js'
 import { metadataCommand } from './metadataCommand.js'
+import { findTrackedLevelName, parseObjectId } from './objectId.js'
 import { qrCommand } from './qrCommand.js'
 import { refreshCommand } from './refreshCommand.js'
 import { replayCommand } from './replayCommand.js'
@@ -28,11 +28,15 @@ export const commands = [
         .setName('challenge-replays')
         .setDescription('Get a list of replays for a challenge level')
         .addStringOption((option) =>
-            option.setName('level-id').setDescription('The ID of the level').setRequired(true),
+            option
+                .setName('level-id')
+                .setDescription('Level ID or Coconut/Sonolus chart link')
+                .setRequired(true),
         ),
     metadataCommand.data,
     linkCommand.data,
     changeHpCommand.data,
+    changeLevelCommand.data,
     qrCommand.data,
     replayCommand.data,
     fixTagsCommand.data,
@@ -67,6 +71,8 @@ export const setupInteractionHandler = (client: Client<true>) => {
             await linkCommand.execute(interaction)
         } else if (interaction.commandName === 'change-hp') {
             await changeHpCommand.execute(interaction)
+        } else if (interaction.commandName === 'change-level') {
+            await changeLevelCommand.execute(interaction)
         } else if (interaction.commandName === 'qr') {
             await qrCommand.execute(interaction)
         } else if (interaction.commandName === 'replay') {
@@ -86,19 +92,22 @@ export const setupInteractionHandler = (client: Client<true>) => {
 const handleChallengeReplays = async (interaction: ChatInputCommandInteraction) => {
     await interaction.deferReply()
 
-    const levelId = interaction.options.getString('level-id', true)
+    const rawLevelId = interaction.options.getString('level-id', true)
+    const parsed = parseObjectId(rawLevelId, 'levels', config.serverUrl)
+    if (!parsed.ok) {
+        return await interaction.editReply(parsed.error)
+    }
 
     // Find the level folder/file matching the level ID
     let levelName = ''
     try {
-        const levels = readdirSync(join('state', 'levels'))
-        const suffix = `-${levelId}`
-        const match = levels.find((name) => name.endsWith(suffix))
-
+        const match = findTrackedLevelName(parsed.value.id, parsed.value.name)
         if (match) {
             levelName = match
         } else {
-            return await interaction.editReply(`Could not find a level matching ID "${levelId}".`)
+            return await interaction.editReply(
+                `Could not find a level matching ID "${parsed.value.id}".`,
+            )
         }
     } catch (error) {
         console.error(error)

@@ -5,11 +5,13 @@ import {
     SlashCommandBuilder,
 } from 'discord.js'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { getOrRequestSession } from './auth.js'
 import { fetchLevelDetails, submitLevel, uploadLevelFile } from './client.js'
+import { config } from './config.js'
+import { findTrackedLevelName, parseObjectId } from './objectId.js'
 import { state } from './state.js'
 import { execute } from './utils.js'
 
@@ -21,7 +23,9 @@ export const fixBitrateCommand = {
         .addStringOption((option) =>
             option
                 .setName('id')
-                .setDescription('The ID of the level (not required inside a review thread)')
+                .setDescription(
+                    'Level ID or Coconut/Sonolus chart link (not required inside a review thread)',
+                )
                 .setRequired(false),
         )
         .addStringOption((option) =>
@@ -51,15 +55,20 @@ export const fixBitrateCommand = {
 
         let levelName = ''
         if (rawId) {
-            try {
-                const levels = readdirSync(path.join('state', 'levels'))
-                const suffix = `-${rawId.trim()}`
-                const match = levels.find((n) => n === rawId.trim() || n.endsWith(suffix))
+            const parsed = parseObjectId(rawId, 'levels', config.serverUrl)
+            if (!parsed.ok) {
+                await interaction.editReply(parsed.error)
+                return
+            }
 
+            try {
+                const match = findTrackedLevelName(parsed.value.id, parsed.value.name)
                 if (match) {
                     levelName = match
                 } else {
-                    await interaction.editReply(`Could not find a level matching ID "${rawId}".`)
+                    await interaction.editReply(
+                        `Could not find a level matching ID "${parsed.value.id}".`,
+                    )
                     return
                 }
             } catch (error) {

@@ -6,12 +6,11 @@ import {
     SlashCommandBuilder,
 } from 'discord.js'
 import { webcrypto } from 'node:crypto'
-import { readdirSync } from 'node:fs'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
-import path from 'node:path'
 import { unzip } from 'node:zlib'
 import { fetchLevelDetails } from './client.js'
 import { config } from './config.js'
+import { findTrackedLevelName, parseObjectId } from './objectId.js'
 import { state } from './state.js'
 import { execute, fetchBytes } from './utils.js'
 
@@ -19,28 +18,37 @@ export const metadataCommand = {
     data: new SlashCommandBuilder()
         .setName('metadata')
         .setDescription('Check level metadata')
-        .addIntegerOption((option) =>
-            option.setName('id').setDescription('Level id').setRequired(false).setMinValue(1),
+        .addStringOption((option) =>
+            option
+                .setName('id')
+                .setDescription('Level ID or Coconut/Sonolus chart link')
+                .setRequired(false),
         ),
 
     async execute(interaction: CommandInteraction) {
         if (!interaction.isChatInputCommand()) return
         if (!interaction.channel?.isSendable()) return
 
-        const id = interaction.options.getInteger('id', false)
+        const rawId = interaction.options.getString('id', false)
 
         let name = ''
-        if (id !== null) {
-            try {
-                const levels = readdirSync(path.join('state', 'levels'))
-                const suffix = `-${id}`
-                const match = levels.find((n) => n.endsWith(suffix))
+        if (rawId) {
+            const parsed = parseObjectId(rawId, 'levels', config.serverUrl)
+            if (!parsed.ok) {
+                await interaction.reply({
+                    content: parsed.error,
+                    ephemeral: true,
+                })
+                return
+            }
 
+            try {
+                const match = findTrackedLevelName(parsed.value.id, parsed.value.name)
                 if (match) {
                     name = match
                 } else {
                     await interaction.reply({
-                        content: `Could not find a level matching ID "${id}".`,
+                        content: `Could not find a level matching ID "${parsed.value.id}".`,
                         ephemeral: true,
                     })
                     return

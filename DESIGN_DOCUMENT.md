@@ -12,7 +12,7 @@ The **Horizon Bot** is a specialized Discord bot tailored for the Sonolus rhythm
 1. **Automated Chart Announcements**: Polling the Sonolus API for newly published levels, automatically validating and sorting their tags into standard groups, calculating level stats (note count, duration, BPMs), and broadcasting rich visual announcement embeds with custom cover art to Discord channels.
 2. **Review Forum Automation**: Managing community chart review submissions by automatically creating and synchronizing Discord Forum threads for levels undergoing review, fuzzy-matching level authors to Discord server members for mention pings, and archiving threads when charts leave the review queue.
 3. **Replay & Leaderboard Tracking**: Monitoring newly uploaded game replays, evaluating player accuracy down to sub-millisecond precision (Perfect+, accuracy offsets, grade tiers), and posting leaderboard record breaks to replay channels.
-4. **Moderation & Chart Maintenance Commands**: Providing administrative slash commands to probe level media metadata (`/metadata` via `ffprobe`), convert variable bitrate audio to Constant Bitrate (`/fixbitrate` via `ffmpeg`), edit level gameplay parameters (`/change-hp`), batch-standardize chart tags (`/fixtags`), and link Discord accounts to Sonolus profiles (`/link`).
+4. **Moderation & Chart Maintenance Commands**: Providing administrative slash commands to probe level media metadata (`/metadata` via `ffprobe`), convert variable bitrate audio to Constant Bitrate (`/fixbitrate` via `ffmpeg`), edit level gameplay parameters (`/change-hp`), update a chart's difficulty rating (`/change-level`), batch-standardize chart tags (`/fixtags`), and link Discord accounts to Sonolus profiles (`/link`). Slash commands that take a level or replay ID also accept a Coconut/Sonolus object link, parsed by the shared helper in `src/objectId.ts`.
 
 ---
 
@@ -42,6 +42,7 @@ graph TD
         Cmd_Meta["src/metadataCommand.ts (/metadata)"]
         Cmd_Bitrate["src/fixBitrateCommand.ts (/fixbitrate)"]
         Cmd_HP["src/changeHpCommand.ts (/change-hp)"]
+        Cmd_Level["src/changeLevelCommand.ts (/change-level)"]
         Cmd_Tags["src/fixTagsCommand.ts (/fixtags)"]
         Cmd_Replay["src/replayCommand.ts (/replay)"]
         Cmd_Challenge["src/commands.ts (/challenge-replays)"]
@@ -83,6 +84,7 @@ graph TD
     Commands --> Cmd_Meta
     Commands --> Cmd_Bitrate
     Commands --> Cmd_HP
+    Commands --> Cmd_Level
     Commands --> Cmd_Tags
     Commands --> Cmd_Replay
     Commands --> Cmd_Challenge
@@ -128,6 +130,8 @@ graph TD
 │   ├── fixTagsCommand.ts     # Tag standardization logic and /fixtags command
 │   ├── fixBitrateCommand.ts  # Audio CBR re-encoding and reupload (/fixbitrate)
 │   ├── changeHpCommand.ts    # Level life/HP parameter modifier and reupload (/change-hp)
+│   ├── changeLevelCommand.ts # Chart difficulty rating updater (/change-level)
+│   ├── objectId.ts           # Shared parser for numeric IDs, item names, and Coconut/Sonolus links
 │   ├── metadataCommand.ts    # Media probing and entity inspection (/metadata)
 │   ├── replayCommand.ts      # Replay lookup by ID, user, or Discord ping (/replay)
 │   ├── linkCommand.ts        # Manual Sonolus-to-Discord user account linking (/link)
@@ -222,6 +226,11 @@ The tag standardization system cleans up and organizes chart tags:
 - Downloads level data gzip block, decompresses to JSON.
 - Modifies all entity data fields where `name === 'life'`.
 - Re-compresses with `gzipSync`, computes SHA-1 hash, submits update, and re-uploads level data.
+
+#### Difficulty Rating Updater (`src/changeLevelCommand.ts`)
+- Treats "level" as the chart difficulty rating shown on `LevelItem.rating`.
+- Authenticates like other admin mutation commands, reads the live edit (or other) action form, and submits the rating field using the query name advertised by the server.
+- Accepts a numeric ID or Coconut/Sonolus chart link through the shared parser in `src/objectId.ts`.
 
 #### Media Metadata Probe (`src/metadataCommand.ts`)
 - Downloads media resources (Cover, BGM, Preview, Data) into `./tmp/`.
