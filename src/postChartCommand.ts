@@ -3,7 +3,6 @@ import {
     Attachment,
     ChatInputCommandInteraction,
     CommandInteraction,
-    PermissionFlagsBits,
     SlashCommandBuilder,
 } from 'discord.js'
 import { createHash } from 'node:crypto'
@@ -270,7 +269,7 @@ export const postChartCommand = {
     data: new SlashCommandBuilder()
         .setName('post-chart')
         .setDescription('Post a new chart to the Sonolus server as the signed-in account')
-        .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+        .setDefaultMemberPermissions(null)
         .addStringOption((option) =>
             option.setName('title').setDescription('Chart title').setRequired(true),
         )
@@ -313,14 +312,6 @@ export const postChartCommand = {
 
     async execute(interaction: CommandInteraction) {
         if (!interaction.isChatInputCommand()) return
-
-        if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-            await interaction.reply({
-                content: 'You do not have permission to run this command. Administrators only.',
-                ephemeral: true,
-            })
-            return
-        }
 
         await interaction.deferReply()
         await postChart(interaction)
