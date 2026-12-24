@@ -99,7 +99,7 @@ export const setupInteractionHandler = (client: Client<true>) => {
             await changeLevelCommand.execute(interaction)
         } else if (interaction.commandName === 'change-chart') {
             await changeChartCommand.execute(interaction)
-        } else if (interaction.commandName === 'post-chart') {
+        } else if (interaction.commandName === 'upload-chart') {
             await postChartCommand.execute(interaction)
         } else if (interaction.commandName === 'qr') {
             await qrCommand.execute(interaction)
