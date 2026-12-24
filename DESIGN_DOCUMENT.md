@@ -12,7 +12,7 @@ The **Horizon Bot** is a specialized Discord bot tailored for the Sonolus rhythm
 1. **Automated Chart Announcements**: Polling the Sonolus API for newly published levels, automatically validating and sorting their tags into standard groups, calculating level stats (note count, duration, BPMs), and broadcasting rich visual announcement embeds with custom cover art to Discord channels.
 2. **Review Forum Automation**: Managing community chart review submissions by automatically creating and synchronizing Discord Forum threads for levels undergoing review, fuzzy-matching level authors to Discord server members for mention pings, and archiving threads when charts leave the review queue.
 3. **Replay & Leaderboard Tracking**: Monitoring newly uploaded game replays, evaluating player accuracy down to sub-millisecond precision (Perfect+, accuracy offsets, grade tiers), and posting leaderboard record breaks to replay channels.
-4. **Moderation & Chart Maintenance Commands**: Providing administrative slash commands to probe level media metadata (`/metadata` via `ffprobe`), convert variable bitrate audio to Constant Bitrate (`/fixbitrate` via `ffmpeg`), edit level gameplay parameters (`/change-hp`), update a chart's difficulty rating (`/change-level`), replace a chart's LevelData file (`/change-chart`), post a new chart (`/post-chart`), batch-standardize chart tags (`/fixtags`), and link Discord accounts to Sonolus profiles (`/link`). Slash commands that take a level or replay ID also accept a Coconut/Sonolus object link, parsed by the shared helper in `src/objectId.ts`.
+4. **Moderation & Chart Maintenance Commands**: Providing administrative slash commands to probe level media metadata (`/metadata` via `ffprobe`), convert variable bitrate audio to Constant Bitrate (`/fixbitrate` via `ffmpeg`), edit level gameplay parameters (`/change-hp`), update a chart's difficulty rating (`/change-level`), replace a chart's LevelData file (`/change-chart`), post a new chart (`/post-chart`), batch-standardize chart tags (`/fixtags`), and link Discord accounts to Sonolus profiles (`/link`). Message context-menu commands **Approve** and **Reject** submit the live Sonolus review actions for charts, skins, backgrounds, SFX, and particles. Slash commands that take a level or replay ID also accept a Coconut/Sonolus object link, parsed by the shared helper in `src/objectId.ts`. `/metadata` includes a BGM download named `Song - Artist` with the correct file extension.
 
 ---
 
@@ -137,6 +137,9 @@ graph TD
 │   ├── changeLevelCommand.ts # Chart difficulty rating updater (/change-level)
 │   ├── changeChartCommand.ts # Chart LevelData replacement and reupload (/change-chart)
 │   ├── postChartCommand.ts   # New chart create/upload using the live server form (/post-chart)
+│   ├── reviewCommand.ts      # Message context-menu Approve/Reject using live server actions
+│   ├── submissionMatch.ts    # Maps a Discord message to a tracked chart or cosmetic submission
+│   ├── bgmFile.ts            # Resolves BGM extension and Discord-safe Song - Artist filenames
 │   ├── chartFile.ts          # Validates and prepares Sonolus LevelData attachments
 │   ├── objectId.ts           # Shared parser for numeric IDs, item names, and Coconut/Sonolus links
 │   ├── metadataCommand.ts    # Media probing and entity inspection (/metadata)

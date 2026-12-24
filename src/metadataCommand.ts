@@ -1,13 +1,14 @@
 import { LevelData, Srl, UseItem } from '@sonolus/core'
 import {
+    AttachmentBuilder,
     CommandInteraction,
-    InteractionCallbackResponse,
     SendableChannels,
     SlashCommandBuilder,
 } from 'discord.js'
 import { webcrypto } from 'node:crypto'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { unzip } from 'node:zlib'
+import { prepareBgmDelivery } from './bgmFile.js'
 import { fetchLevelDetails } from './client.js'
 import { config } from './config.js'
 import { findTrackedLevelName, parseObjectId } from './objectId.js'
@@ -75,9 +76,11 @@ export const metadataCommand = {
             }
         }
 
+        await interaction.deferReply()
+
         const details = await fetchLevelDetails(name)
         if (!details) {
-            await interaction.reply({ content: `Fetching ${name} failed`, ephemeral: true })
+            await interaction.editReply(`Fetching ${name} failed`)
             return
         }
 
@@ -86,7 +89,19 @@ export const metadataCommand = {
             (item as { scoreSystem?: string }).scoreSystem ??
             (details as { scoreSystem?: string }).scoreSystem
 
-        const response = await interaction.reply({
+        const bgmDelivery = await prepareBgmDelivery(item.bgm, item.title, item.artists)
+        const files: AttachmentBuilder[] = []
+        let bgmText = getResourceText('BGM', item.bgm)
+        if (bgmDelivery.mode === 'link') {
+            bgmText = `BGM: [${bgmDelivery.filename}](<${bgmDelivery.url}>)`
+        } else if (bgmDelivery.mode === 'file') {
+            files.push(new AttachmentBuilder(bgmDelivery.bytes, { name: bgmDelivery.filename }))
+            bgmText = `BGM: ${bgmDelivery.filename}`
+        } else if (item.bgm.url) {
+            bgmText = `${getResourceText('BGM', item.bgm)}\n${bgmDelivery.reason}`
+        }
+
+        await interaction.editReply({
             content: [
                 `${item.title} - ${item.artists}`,
                 `${config.serverUrl}/levels/${name}`,
@@ -98,23 +113,24 @@ export const metadataCommand = {
                 `Score System: ${scoreSystem ?? 'Not present'}`,
                 '',
                 getResourceText('Cover', item.cover),
-                getResourceText('BGM', item.bgm),
+                bgmText,
                 getResourceText('Preview', item.preview),
                 getResourceText('Data', item.data),
             ].join('\n'),
-            withResponse: true,
+            files,
         })
 
-        void processResource(interaction.channel, response, 'Processing cover...', () =>
+        const replyMessage = await interaction.fetchReply()
+        void processResource(interaction.channel, replyMessage.id, 'Processing cover...', () =>
             processCover(item.cover),
         )
-        void processResource(interaction.channel, response, 'Processing bgm...', () =>
+        void processResource(interaction.channel, replyMessage.id, 'Processing bgm...', () =>
             processBgm(item.bgm),
         )
-        void processResource(interaction.channel, response, 'Processing preview...', () =>
+        void processResource(interaction.channel, replyMessage.id, 'Processing preview...', () =>
             processPreview(item.preview),
         )
-        void processResource(interaction.channel, response, 'Processing data...', () =>
+        void processResource(interaction.channel, replyMessage.id, 'Processing data...', () =>
             processData(item.data),
         )
     },
@@ -138,15 +154,13 @@ const getResourceText = (title: string, srl: Srl | undefined) => {
 
 const processResource = async (
     channel: SendableChannels,
-    response: InteractionCallbackResponse,
+    messageReference: string,
     initialContent: string,
     processor: () => Promise<string>,
 ) => {
-    const messageReference = response.resource?.message?.id
-
     const message = await channel.send({
         content: initialContent,
-        reply: messageReference ? { messageReference } : undefined,
+        reply: { messageReference },
         flags: 'SuppressEmbeds',
     })
 
