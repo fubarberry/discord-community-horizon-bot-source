@@ -250,8 +250,9 @@ The tag standardization system cleans up and organizes chart tags:
 
 #### Chart Poster (`src/postChartCommand.ts`)
 - `/upload-chart` is available to any Discord user and creates a new level as that user's signed-in Sonolus account. If they have no stored session, it starts the existing login flow.
-- Required options: `title`, `artists`, `rating`, `cover`, `bgm`, and `data`. Optional: `preview`, `description`, `keywords`, and `tags`.
+- Required options: `title`, `artists`, `rating`, `cover`, `bgm`, and `data`. Optional: `preview`, `description`, `keywords`, `tags`, `skin`, `background`, `sfx`, `particle`, and `private`.
 - Cover, BGM, and chart data are required even if the live create form marks those files optional, because a playable chart needs them. Preview stays optional unless the live form marks it required.
+- Optional cosmetics accept a raw ID or a Coconut/Sonolus link parsed by `src/objectId.ts`. A numeric ID is resolved to the live item name, then submitted as the app's camelCase SIL JSON on the create form's `serverItem` query. `private` is submitted as `1` or `0` on the form's toggle query. If a linked object cannot be resolved, the bot replies privately and does not create the chart. If `private` is omitted, the field is left unset so the server default applies.
 - Authenticates, reads `GET /sonolus/levels/info` for the signed-in create form, submits `POST /sonolus/levels/create`, then uploads requested files through `POST /sonolus/levels/upload`.
 - Reuses `src/chartFile.ts` for LevelData validation.
 

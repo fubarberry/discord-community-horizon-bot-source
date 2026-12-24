@@ -7,8 +7,8 @@ A Discord bot designed to share high scores and new level notifications from the
 -   **New Level Notifications**: Automatically posts when a new level is uploaded to the server.
 -   **High Score Notifications**: Automatically posts when a new high score (top 3 by default, configurable) is achieved on any level.
 -   **Contest Leaderboards**: Includes the `/challenge-replays <level-id>` slash command for server moderators to manually pull and rank the top individual performances on a specific level.
--   **Chart ID fields**: Commands that take a level or replay ID accept either the raw ID or a Coconut/Sonolus object link. Administrators can update a chart's difficulty rating with `/change-level` and replace a chart file with `/change-chart`.
--   **Post a chart**: Any Discord user can post a new chart with `/upload-chart`. The bot uses that user's own Sonolus session, and starts the existing login flow if they are not signed in.
+-   **Chart ID fields**: Commands that take a level, replay, or cosmetic ID accept either the raw ID or a Coconut/Sonolus object link. Administrators can update a chart's difficulty rating with `/change-level` and replace a chart file with `/change-chart`.
+-   **Post a chart**: Any Discord user can post a new chart with `/upload-chart`. The bot uses that user's own Sonolus session, and starts the existing login flow if they are not signed in. Optional `skin`, `background`, `sfx`, `particle`, and `private` fields can link cosmetics and set the chart Private flag.
 -   **Review actions**: Administrators can right-click a submission announcement and use **Approve** or **Reject**.
 -   **Cosmetic review posts**: Non-chart submissions include their thumbnail. Backgrounds also include the background image.
 -   **BGM downloads**: `/metadata` provides the BGM as `Song - Artist` with the correct file extension.

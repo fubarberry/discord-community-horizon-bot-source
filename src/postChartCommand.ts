@@ -1,4 +1,12 @@
-import { ServerFileOption, ServerForm, ServerMultiOption, ServerOption } from '@sonolus/core'
+import {
+    ItemType,
+    ServerFileOption,
+    ServerForm,
+    ServerMultiOption,
+    ServerOption,
+    ServerServerItemOption,
+    ServerToggleOption,
+} from '@sonolus/core'
 import {
     Attachment,
     ChatInputCommandInteraction,
@@ -8,9 +16,15 @@ import {
 import { createHash } from 'node:crypto'
 import { getOrRequestSession } from './auth.js'
 import { prepareChartFile } from './chartFile.js'
-import { createLevel, fetchLevelItemInfo, uploadCreatedLevelFiles } from './client.js'
+import {
+    createLevel,
+    fetchItemDetails,
+    fetchLevelItemInfo,
+    uploadCreatedLevelFiles,
+} from './client.js'
 import { config } from './config.js'
 import { localize } from './localize.js'
+import { parseObjectId, SonolusObjectKind } from './objectId.js'
 
 type DownloadedFile = {
     name: string
@@ -38,6 +52,24 @@ const TITLE_QUERIES = ['title']
 const ARTISTS_QUERIES = ['artists', 'artist']
 const DESCRIPTION_QUERIES = ['description']
 const KEYWORDS_QUERIES = ['keywords', 'keyword']
+const PRIVATE_QUERIES = ['private']
+
+type CosmeticItemType = Extract<ItemType, 'skin' | 'background' | 'effect' | 'particle'>
+
+type CosmeticRequest = {
+    optionName: 'skin' | 'background' | 'sfx' | 'particle'
+    itemType: CosmeticItemType
+    kind: SonolusObjectKind
+    label: string
+    raw: string
+}
+
+const COSMETIC_FIELDS: Omit<CosmeticRequest, 'raw'>[] = [
+    { optionName: 'skin', itemType: 'skin', kind: 'skins', label: 'skin' },
+    { optionName: 'background', itemType: 'background', kind: 'backgrounds', label: 'background' },
+    { optionName: 'sfx', itemType: 'effect', kind: 'effects', label: 'SFX' },
+    { optionName: 'particle', itemType: 'particle', kind: 'particles', label: 'particle' },
+]
 
 const downloadAttachment = async (attachment: Attachment): Promise<DownloadedFile | undefined> => {
     try {
@@ -108,6 +140,78 @@ const findTextOption = (form: ServerForm, aliases: string[]): ServerOption | und
         (option) =>
             (option.type === 'text' || option.type === 'textArea') && matchesQuery(option, aliases),
     )
+}
+
+const findServerItemOption = (
+    form: ServerForm,
+    itemType: CosmeticItemType,
+): ServerServerItemOption | undefined => {
+    return form.options.find(
+        (option): option is ServerServerItemOption =>
+            option.type === 'serverItem' && option.itemType === itemType,
+    )
+}
+
+const findPrivateOption = (form: ServerForm): ServerToggleOption | undefined => {
+    return form.options.find(
+        (option): option is ServerToggleOption =>
+            option.type === 'toggle' && matchesQuery(option, PRIVATE_QUERIES),
+    )
+}
+
+const serverAddress = (): string => config.serverUrl.replace(/\/+$/, '')
+
+const serverSlug = (): string => {
+    const path = new URL(config.serverUrl).pathname.replace(/\/+$/, '')
+    return path.split('/').filter(Boolean).at(-1) ?? ''
+}
+
+const candidateItemNames = (parsed: { id: string; name?: string }): string[] => {
+    const names: string[] = []
+    if (parsed.name) names.push(parsed.name)
+    const slug = serverSlug()
+    if (slug) names.push(`coconut-${slug}-${parsed.id}`)
+    names.push(parsed.id)
+    return [...new Set(names)]
+}
+
+const encodeServerItem = (name: string): string =>
+    JSON.stringify({ address: serverAddress(), name })
+
+const replyLinkedObjectError = async (
+    interaction: ChatInputCommandInteraction,
+    message: string,
+) => {
+    try {
+        await interaction.deleteReply()
+    } catch (error) {
+        console.error(error)
+    }
+    await interaction.followUp({ content: message, ephemeral: true })
+}
+
+const resolveLinkedItem = async (
+    raw: string,
+    kind: SonolusObjectKind,
+    label: string,
+    sonolusSession: string,
+): Promise<{ ok: true; name: string } | { ok: false; error: string }> => {
+    const parsed = parseObjectId(raw, kind, config.serverUrl)
+    if (!parsed.ok) {
+        return { ok: false, error: `Could not resolve the ${label}: ${parsed.error}` }
+    }
+
+    for (const candidate of candidateItemNames(parsed.value)) {
+        const details = await fetchItemDetails<{ name: string }>(kind, candidate, sonolusSession)
+        if (details?.item.name) {
+            return { ok: true, name: details.item.name }
+        }
+    }
+
+    return {
+        ok: false,
+        error: `Could not resolve the ${label} "${raw}" on this server. The chart was not posted.`,
+    }
 }
 
 const findRatingOption = (form: ServerForm): ServerOption | undefined => {
@@ -308,6 +412,36 @@ export const postChartCommand = {
         )
         .addStringOption((option) =>
             option.setName('tags').setDescription('Comma-separated chart tags').setRequired(false),
+        )
+        .addStringOption((option) =>
+            option
+                .setName('skin')
+                .setDescription('Skin ID or Coconut/Sonolus skin link')
+                .setRequired(false),
+        )
+        .addStringOption((option) =>
+            option
+                .setName('background')
+                .setDescription('Background ID or Coconut/Sonolus background link')
+                .setRequired(false),
+        )
+        .addStringOption((option) =>
+            option
+                .setName('sfx')
+                .setDescription('SFX ID or Coconut/Sonolus SFX link')
+                .setRequired(false),
+        )
+        .addStringOption((option) =>
+            option
+                .setName('particle')
+                .setDescription('Particle ID or Coconut/Sonolus particle link')
+                .setRequired(false),
+        )
+        .addBooleanOption((option) =>
+            option
+                .setName('private')
+                .setDescription('Set the chart Private field')
+                .setRequired(false),
         ),
 
     async execute(interaction: CommandInteraction) {
@@ -329,6 +463,21 @@ const postChart = async (interaction: ChatInputCommandInteraction) => {
     const description = interaction.options.getString('description', false)?.trim()
     const keywords = interaction.options.getString('keywords', false)?.trim()
     const tags = interaction.options.getString('tags', false)?.trim()
+    const privateValue = interaction.options.getBoolean('private', false)
+    const cosmeticRequests: CosmeticRequest[] = []
+    for (const field of COSMETIC_FIELDS) {
+        const raw = interaction.options.getString(field.optionName, false)?.trim()
+        if (!raw) continue
+        const parsed = parseObjectId(raw, field.kind, config.serverUrl)
+        if (!parsed.ok) {
+            await replyLinkedObjectError(
+                interaction,
+                `Could not resolve the ${field.label}: ${parsed.error}`,
+            )
+            return
+        }
+        cosmeticRequests.push({ ...field, raw })
+    }
 
     if (!title || !artists) {
         await interaction.editReply('Title and artists cannot be empty.')
@@ -387,6 +536,38 @@ const postChart = async (interaction: ChatInputCommandInteraction) => {
         const descriptionOption = findTextOption(form, DESCRIPTION_QUERIES)
         const keywordsOption = findTextOption(form, KEYWORDS_QUERIES)
         const tagsOption = form.options.find(isTagOption)
+        const privateOption = findPrivateOption(form)
+
+        if (privateValue !== null && !privateOption) {
+            await interaction.editReply(
+                'Private was provided, but the server create form has no private field.',
+            )
+            return
+        }
+
+        const resolvedCosmetics: { query: string; value: string }[] = []
+        for (const request of cosmeticRequests) {
+            const option = findServerItemOption(form, request.itemType)
+            if (!option) {
+                await replyLinkedObjectError(
+                    interaction,
+                    `The server create form has no ${request.label} field, so the chart was not posted.`,
+                )
+                return
+            }
+
+            const resolved = await resolveLinkedItem(
+                request.raw,
+                request.kind,
+                request.label,
+                sonolusSession,
+            )
+            if (!resolved.ok) {
+                await replyLinkedObjectError(interaction, resolved.error)
+                return
+            }
+            resolvedCosmetics.push({ query: option.query, value: encodeServerItem(resolved.name) })
+        }
 
         if (!titleOption || !artistsOption || !ratingOption) {
             await interaction.editReply(
@@ -503,6 +684,13 @@ const postChart = async (interaction: ChatInputCommandInteraction) => {
                 return
             }
             params.append(tagsOption.query, matched.value)
+        }
+
+        for (const cosmetic of resolvedCosmetics) {
+            params.append(cosmetic.query, cosmetic.value)
+        }
+        if (privateValue !== null && privateOption) {
+            params.append(privateOption.query, privateValue ? '1' : '0')
         }
 
         const filled = new Set(params.keys())
