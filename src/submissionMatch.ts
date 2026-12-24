@@ -98,6 +98,11 @@ const findTrackedName = (
 
 const matchFromText = (text: string): MatchedSubmission[] => {
     const matches: MatchedSubmission[] = []
+    // Names taken from kind-qualified URLs. The same Coconut name can exist as
+    // both a chart and a cosmetic, so a later bare-name lookup must not add
+    // other kinds for an item the URL already identified.
+    const namesFromUrls = new Set<string>()
+    let remainingText = text
 
     for (const raw of text.match(URL_PATTERN) ?? []) {
         const parsed = parseObjectId(raw.replace(/[),.;]+$/, ''), undefined, config.serverUrl)
@@ -107,12 +112,14 @@ const matchFromText = (text: string): MatchedSubmission[] => {
             findTrackedName(parsed.value.kind, parsed.value.id, parsed.value.name)
         if (name) {
             matches.push({ kind: parsed.value.kind, name })
+            namesFromUrls.add(name)
+            remainingText = remainingText.split(raw).join(' ')
         }
     }
 
-    for (const match of text.matchAll(ITEM_NAME_PATTERN)) {
+    for (const match of remainingText.matchAll(ITEM_NAME_PATTERN)) {
         const itemName = match[1]
-        if (!itemName) continue
+        if (!itemName || namesFromUrls.has(itemName)) continue
         for (const kind of REVIEWABLE_KINDS) {
             const tracked = findTrackedName(
                 kind,
