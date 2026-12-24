@@ -2,7 +2,6 @@ import {
     ItemType,
     ServerFileOption,
     ServerForm,
-    ServerMultiOption,
     ServerOption,
     ServerServerItemOption,
     ServerToggleOption,
@@ -16,6 +15,7 @@ import {
 import { createHash } from 'node:crypto'
 import { getOrRequestSession } from './auth.js'
 import { prepareChartFile } from './chartFile.js'
+import { collectUploadChartTags, encodeResolvedTagNames, findTagOption } from './chartTags.js'
 import {
     createLevel,
     fetchItemDetails,
@@ -116,12 +116,6 @@ const isRatingOption = (option: ServerOption): boolean => {
     const name = optionName(option).toLowerCase()
     if (query === 'rating' || name === 'rating') return true
     return query.includes('rating') && !query.includes('min') && !query.includes('max')
-}
-
-const isTagOption = (option: ServerOption): option is ServerMultiOption => {
-    if (option.type !== 'multi') return false
-    const query = option.query.toLowerCase()
-    return query === 'tags' || query === 'tagids' || query.includes('tag')
 }
 
 const findCreateForm = (creates: ServerForm[] | undefined): ServerForm | undefined => {
@@ -334,32 +328,6 @@ const encodeDefault = (option: ServerOption): string | undefined => {
     }
 }
 
-const matchTags = (
-    option: ServerMultiOption,
-    raw: string,
-): { ok: true; value: string } | { ok: false; error: string } => {
-    const parts = raw
-        .split(',')
-        .map((part) => part.trim())
-        .filter(Boolean)
-    const names: string[] = []
-    for (const part of parts) {
-        const needle = part.toLowerCase()
-        const match = option.values.find((value) => {
-            return (
-                value.name.toLowerCase() === needle ||
-                localize(value.title).toLowerCase() === needle ||
-                value.title.toLowerCase() === needle
-            )
-        })
-        if (!match) {
-            return { ok: false, error: `Could not match tag "${part}" to a server tag.` }
-        }
-        names.push(match.name)
-    }
-    return { ok: true, value: names.join(',') }
-}
-
 const applyTextLimit = (option: ServerOption, value: string, label: string): string | undefined => {
     if ((option.type === 'text' || option.type === 'textArea') && option.limit > 0) {
         if (value.length > option.limit) {
@@ -395,6 +363,9 @@ export const postChartCommand = {
                 .setDescription('Gzip-compressed Sonolus LevelData JSON (usually a .json file)')
                 .setRequired(true),
         )
+        .addStringOption((option) =>
+            option.setName('description').setDescription('Chart description').setRequired(true),
+        )
         .addAttachmentOption((option) =>
             option
                 .setName('preview')
@@ -402,16 +373,69 @@ export const postChartCommand = {
                 .setRequired(false),
         )
         .addStringOption((option) =>
-            option.setName('description').setDescription('Chart description').setRequired(false),
-        )
-        .addStringOption((option) =>
             option
                 .setName('keywords')
                 .setDescription('Search keywords, excluding the title and artists')
                 .setRequired(false),
         )
+        .addBooleanOption((option) =>
+            option.setName('alt-sounds').setDescription('Alt Sounds').setRequired(false),
+        )
+        .addBooleanOption((option) =>
+            option.setName('vertical-flicks').setDescription('Vertical Flicks').setRequired(false),
+        )
+        .addBooleanOption((option) =>
+            option
+                .setName('full-hands-required')
+                .setDescription('Full Hands Required')
+                .setRequired(false),
+        )
+        .addBooleanOption((option) =>
+            option.setName('meme').setDescription('Meme').setRequired(false),
+        )
+        .addBooleanOption((option) =>
+            option.setName('es').setDescription('ES!!').setRequired(false),
+        )
         .addStringOption((option) =>
-            option.setName('tags').setDescription('Comma-separated chart tags').setRequired(false),
+            option
+                .setName('speed')
+                .setDescription('Speed tag')
+                .setRequired(false)
+                .addChoices(
+                    { name: 'Speed Gimmick', value: 'Speed Gimmick' },
+                    { name: 'Custom Speed', value: 'Custom Speed' },
+                ),
+        )
+        .addStringOption((option) =>
+            option
+                .setName('readability')
+                .setDescription('Readability tag')
+                .setRequired(false)
+                .addChoices(
+                    { name: 'Holdbreak', value: 'Holdbreak' },
+                    { name: 'Anarchy', value: 'Anarchy' },
+                ),
+        )
+        .addStringOption((option) =>
+            option
+                .setName('length')
+                .setDescription('Length tag')
+                .setRequired(false)
+                .addChoices(
+                    { name: '<1 Minute', value: '<1 Minute' },
+                    { name: '>4 Minutes', value: '>4 Minutes' },
+                ),
+        )
+        .addStringOption((option) =>
+            option
+                .setName('version')
+                .setDescription('Version tag')
+                .setRequired(false)
+                .addChoices(
+                    { name: 'Full Version', value: 'Full Version' },
+                    { name: 'Cut Version', value: 'Cut Version' },
+                    { name: 'Extended Version', value: 'Extended Version' },
+                ),
         )
         .addStringOption((option) =>
             option
@@ -460,9 +484,12 @@ const postChart = async (interaction: ChatInputCommandInteraction) => {
     const bgmAttachment = interaction.options.getAttachment('bgm', true)
     const dataAttachment = interaction.options.getAttachment('data', true)
     const previewAttachment = interaction.options.getAttachment('preview', false)
-    const description = interaction.options.getString('description', false)?.trim()
+    const description = interaction.options.getString('description', true).trim()
     const keywords = interaction.options.getString('keywords', false)?.trim()
-    const tags = interaction.options.getString('tags', false)?.trim()
+    const selectedTags = collectUploadChartTags(
+        (name) => interaction.options.getBoolean(name, false),
+        (name) => interaction.options.getString(name, false),
+    )
     const privateValue = interaction.options.getBoolean('private', false)
     const cosmeticRequests: CosmeticRequest[] = []
     for (const field of COSMETIC_FIELDS) {
@@ -481,6 +508,14 @@ const postChart = async (interaction: ChatInputCommandInteraction) => {
 
     if (!title || !artists) {
         await interaction.editReply('Title and artists cannot be empty.')
+        return
+    }
+    if (!description) {
+        await interaction.editReply('Description cannot be empty.')
+        return
+    }
+    if (!selectedTags.ok) {
+        await interaction.editReply(selectedTags.error)
         return
     }
 
@@ -535,7 +570,7 @@ const postChart = async (interaction: ChatInputCommandInteraction) => {
         const previewOption = findFileOption(form, 'preview')
         const descriptionOption = findTextOption(form, DESCRIPTION_QUERIES)
         const keywordsOption = findTextOption(form, KEYWORDS_QUERIES)
-        const tagsOption = form.options.find(isTagOption)
+        const tagsOption = findTagOption(form)
         const privateOption = findPrivateOption(form)
 
         if (privateValue !== null && !privateOption) {
@@ -625,12 +660,16 @@ const postChart = async (interaction: ChatInputCommandInteraction) => {
             return
         }
 
-        if (description && descriptionOption) {
-            const limitError = applyTextLimit(descriptionOption, description, 'Description')
-            if (limitError) {
-                await interaction.editReply(limitError)
-                return
-            }
+        if (!descriptionOption) {
+            await interaction.editReply(
+                'The server create form has no description field, so the chart was not posted.',
+            )
+            return
+        }
+        const descriptionLimit = applyTextLimit(descriptionOption, description, 'Description')
+        if (descriptionLimit) {
+            await interaction.editReply(descriptionLimit)
+            return
         }
         if (keywords && keywordsOption) {
             const limitError = applyTextLimit(keywordsOption, keywords, 'Keywords')
@@ -665,20 +704,18 @@ const postChart = async (interaction: ChatInputCommandInteraction) => {
             files.push({ hash: previewHash, bytes: previewFile.bytes })
         }
 
-        if (description && descriptionOption) {
-            params.append(descriptionOption.query, description)
-        }
+        params.append(descriptionOption.query, description)
         if (keywords && keywordsOption) {
             params.append(keywordsOption.query, keywords)
         }
-        if (tags) {
+        if (selectedTags.tags.length > 0) {
             if (!tagsOption) {
                 await interaction.editReply(
                     'Tags were provided, but the server create form has no tags field.',
                 )
                 return
             }
-            const matched = matchTags(tagsOption, tags)
+            const matched = encodeResolvedTagNames(tagsOption, selectedTags.tags)
             if (!matched.ok) {
                 await interaction.editReply(matched.error)
                 return

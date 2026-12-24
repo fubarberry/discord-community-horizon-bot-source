@@ -15,6 +15,12 @@ import { fetchAllReplaysForLevel, fetchLevelDetails, fetchReplayData } from './c
 import { config } from './config.js'
 import { fixBitrateCommand } from './fixBitrateCommand.js'
 import { fixTagsCommand } from './fixTagsCommand.js'
+import {
+    chocolateCommand,
+    handleFlavorTagContextMenu,
+    isFlavorTagCommand,
+    vanillaCommand,
+} from './flavorTagCommand.js'
 import { linkCommand } from './linkCommand.js'
 import { metadataCommand } from './metadataCommand.js'
 import { findTrackedLevelName, parseObjectId } from './objectId.js'
@@ -55,6 +61,8 @@ export const commands = [
     updateCommand.data,
     approveCommand.data,
     rejectCommand.data,
+    vanillaCommand.data,
+    chocolateCommand.data,
 ]
 
 export const registerCommands = async (client: Client<true>) => {
@@ -81,6 +89,8 @@ export const setupInteractionHandler = (client: Client<true>) => {
         if (interaction.isMessageContextMenuCommand()) {
             if (interaction.commandName === 'Approve' || interaction.commandName === 'Reject') {
                 await handleReviewContextMenu(interaction)
+            } else if (isFlavorTagCommand(interaction.commandName)) {
+                await handleFlavorTagContextMenu(interaction)
             }
             return
         }
