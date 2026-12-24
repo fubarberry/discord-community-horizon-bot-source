@@ -394,7 +394,7 @@ export const postChartCommand = {
             option.setName('meme').setDescription('Meme').setRequired(false),
         )
         .addBooleanOption((option) =>
-            option.setName('es').setDescription('ES!!').setRequired(false),
+            option.setName('enstars').setDescription('ES!!').setRequired(false),
         )
         .addStringOption((option) =>
             option
