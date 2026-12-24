@@ -8,6 +8,7 @@ import {
     Routes,
     SlashCommandBuilder,
 } from 'discord.js'
+import { changeChartCommand } from './changeChartCommand.js'
 import { changeHpCommand } from './changeHpCommand.js'
 import { changeLevelCommand } from './changeLevelCommand.js'
 import { fetchAllReplaysForLevel, fetchLevelDetails, fetchReplayData } from './client.js'
@@ -37,6 +38,7 @@ export const commands = [
     linkCommand.data,
     changeHpCommand.data,
     changeLevelCommand.data,
+    changeChartCommand.data,
     qrCommand.data,
     replayCommand.data,
     fixTagsCommand.data,
@@ -73,6 +75,8 @@ export const setupInteractionHandler = (client: Client<true>) => {
             await changeHpCommand.execute(interaction)
         } else if (interaction.commandName === 'change-level') {
             await changeLevelCommand.execute(interaction)
+        } else if (interaction.commandName === 'change-chart') {
+            await changeChartCommand.execute(interaction)
         } else if (interaction.commandName === 'qr') {
             await qrCommand.execute(interaction)
         } else if (interaction.commandName === 'replay') {
