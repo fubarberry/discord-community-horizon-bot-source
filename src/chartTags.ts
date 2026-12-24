@@ -29,7 +29,7 @@ export const BOOLEAN_CHART_TAGS: BooleanChartTag[] = [
         backendTitle: 'Full Hands Required',
     },
     { optionName: 'meme', displayName: 'Meme', backendTitle: 'Meme' },
-    { optionName: 'es', displayName: 'ES!!', backendTitle: 'ES!!' },
+    { optionName: 'enstars', displayName: 'ES!!', backendTitle: 'ES!!' },
 ]
 
 export const CATEGORY_CHART_TAGS: CategoryChartTag[] = [
