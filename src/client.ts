@@ -6,7 +6,9 @@ import {
     ParticleItem,
     ReplayData,
     ReplayItem,
+    ServerCreateItemResponse,
     ServerItemDetails,
+    ServerItemInfo,
     ServerItemLeaderboardRecord,
     ServerItemLeaderboardRecordList,
     ServerItemList,
@@ -219,6 +221,10 @@ export const fetchRecord = async (replay: ReplayItem) => {
 
 export const fetchLevelDetails = async (name: string, sonolusSession?: string) => {
     return sonolusGet<ServerItemDetails<LevelItem>>(`/levels/${name}`, sonolusSession)
+}
+
+export const fetchLevelItemInfo = async (sonolusSession?: string) => {
+    return sonolusGet<ServerItemInfo>('/levels/info', sonolusSession)
 }
 
 export const fetchBackgroundDetails = async (name: string, sonolusSession?: string) => {
@@ -443,6 +449,91 @@ export const uploadLevelFile = async (
         throw new Error(
             `Failed to upload level file: ${response.status} ${response.statusText}${detail}`,
         )
+    }
+
+    return true
+}
+
+const sonolusAuthHeaders = (sonolusSession?: string): Record<string, string> => {
+    const headers: Record<string, string> = {}
+    if (config.apiKey) {
+        headers.Authorization = `Bearer ${config.apiKey}`
+    }
+    if (sonolusSession) {
+        headers['Sonolus-Session'] = sonolusSession
+    }
+    return headers
+}
+
+const readSonolusErrorDetail = async (response: Response): Promise<string> => {
+    try {
+        const text = await response.text()
+        try {
+            const parsed = JSON.parse(text) as { message?: string }
+            return parsed.message ? `: ${parsed.message}` : `: ${text}`
+        } catch {
+            return `: ${text}`
+        }
+    } catch {
+        return ''
+    }
+}
+
+const throwSonolusMutationError = async (response: Response, action: string): Promise<never> => {
+    const detail = await readSonolusErrorDetail(response)
+    if (response.status === 401 || response.status === 403 || response.status === 400) {
+        throw new Error(
+            `Server rejected the request (${response.status} ${response.statusText}${detail}).`,
+        )
+    }
+    throw new Error(`Failed to ${action}: ${response.status} ${response.statusText}${detail}`)
+}
+
+export const createLevel = async (values: string, sonolusSession?: string) => {
+    const headers = {
+        ...sonolusAuthHeaders(sonolusSession),
+        'Content-Type': 'application/json',
+    }
+
+    const response = await fetch(`${config.serverUrl}/sonolus/levels/create`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ values }),
+        signal: AbortSignal.timeout(Math.max(config.timeout, 60000)),
+    })
+
+    if (!response.ok) {
+        await throwSonolusMutationError(response, 'create level')
+    }
+
+    return (await response.json()) as ServerCreateItemResponse
+}
+
+export const uploadCreatedLevelFiles = async (
+    uploadKey: string,
+    files: { hash: string; bytes: Buffer }[],
+    sonolusSession?: string,
+) => {
+    const headers = {
+        ...sonolusAuthHeaders(sonolusSession),
+        'Sonolus-Upload-Key': uploadKey,
+    }
+
+    const formData = new FormData()
+    for (const file of files) {
+        const blob = new Blob([file.bytes], { type: 'application/octet-stream' })
+        formData.append('files', blob, file.hash)
+    }
+
+    const response = await fetch(`${config.serverUrl}/sonolus/levels/upload`, {
+        method: 'POST',
+        headers,
+        body: formData,
+        signal: AbortSignal.timeout(Math.max(config.timeout, 60000)),
+    })
+
+    if (!response.ok) {
+        await throwSonolusMutationError(response, 'upload created level files')
     }
 
     return true
