@@ -1,4 +1,5 @@
 import { Client, Events, GatewayIntentBits } from 'discord.js'
+import { updateChartOfMonth } from './chartOfMonth.js'
 import { registerCommands, setupInteractionHandler } from './commands.js'
 import { config } from './config.js'
 import { updateCosmetics } from './cosmetics.js'
@@ -26,6 +27,9 @@ client.once(Events.ClientReady, (client) => {
     })
     updateCosmetics(client).catch((err: unknown) => {
         console.error('[Fatal Error in updateCosmetics]:', err)
+    })
+    updateChartOfMonth(client).catch((err: unknown) => {
+        console.error('[Fatal Error in updateChartOfMonth]:', err)
     })
 })
 

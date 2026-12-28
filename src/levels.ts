@@ -1,5 +1,7 @@
 import { LevelData, LevelItem, ServerItemDetails } from '@sonolus/core'
 import { AttachmentBuilder, Client, EmbedBuilder } from 'discord.js'
+import { DEFAULT_CHART_RELEASES_CHANNEL } from './chartOfMonthLogic.js'
+import { recordChartAnnouncement } from './chartOfMonthState.js'
 import { fetchAllReviewLevels, fetchLevelData, fetchLevelDetails, fetchLevels } from './client.js'
 import { config } from './config.js'
 import { fixLevelTags } from './fixTagsCommand.js'
@@ -169,6 +171,20 @@ export const updateLevels = async (client: Client<true>) => {
                         }
 
                         await sendToChannels(channels, { embeds: [embed], files })
+                        const chartReleasesChannel =
+                            config.chartOfMonth?.chartReleasesChannel ??
+                            DEFAULT_CHART_RELEASES_CHANNEL
+                        if (channels.some((channel) => channel.id === chartReleasesChannel)) {
+                            recordChartAnnouncement({
+                                name: level.name,
+                                title: level.title,
+                                artists: level.artists,
+                                author: cleanUsername(level.author),
+                                url: levelUrl,
+                                rating: level.rating,
+                                announcedAt: Date.now(),
+                            })
+                        }
                         console.log(`[Levels] Successfully posted level: ${level.name}`)
                     } catch (error) {
                         console.error(`Failed to process level ${level.name}:`, error)

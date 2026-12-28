@@ -6,6 +6,7 @@ const CHECK_LABELS: Record<string, string> = {
     'review-levels': 'review levels',
     replays: 'replays / high scores',
     cosmetics: 'cosmetics (releases + reviews)',
+    'chart-of-month': 'chart of the month poll',
 }
 
 export const refreshCommand = {

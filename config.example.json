@@ -36,5 +36,10 @@
         "ExtendedVersion": "Extended Version",
         "Tag Solo": "Solo",
         "tag_solo": "Solo"
+    },
+    "chartOfMonth": {
+        "announcementsChannel": "1398304136482656266",
+        "chartReleasesChannel": "1398471274917003334",
+        "excludedAuthors": ["Mama Madara#1616115", "Blushing Boo#573281"]
     }
 }

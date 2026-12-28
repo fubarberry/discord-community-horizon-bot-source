@@ -1,0 +1,231 @@
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import {
+    ANONYMOUS_VISIBILITY,
+    bucharestWallTimeToUtc,
+    buildLinkMessages,
+    buildPollBody,
+    dueVotingMonths,
+    firstEligibleVotingMonth,
+    isPollDue,
+    nominationCutoff,
+    nominationWindowStart,
+    parseChartAnnouncement,
+    pollDueAt,
+    selectNominations,
+    votingTypeForCount,
+} from '../dist/chartOfMonthLogic.js'
+import { createEasyPoll, findGuildPollByQuestion } from '../dist/easypoll.js'
+
+const december = { year: 2026, month: 12 }
+
+const chart = (overrides) => ({
+    name: 'chart-1',
+    title: 'Song',
+    artists: 'Artist',
+    author: 'Charter#1',
+    url: 'https://example.com/levels/chart-1',
+    rating: 12,
+    announcedAt: bucharestWallTimeToUtc(2026, 12, 15, 12, 0, 0).getTime(),
+    ...overrides,
+})
+
+describe('Bucharest schedule', () => {
+    it('treats 23:59 on 1 January 2027 in Bucharest as the December due time', () => {
+        const due = pollDueAt(december)
+        // 1 January is EET (UTC+2)
+        assert.equal(due.toISOString(), '2027-01-01T21:59:00.000Z')
+        assert.equal(isPollDue(december, new Date('2027-01-01T21:58:59.000Z')), false)
+        assert.equal(isPollDue(december, new Date('2027-01-01T21:59:00.000Z')), true)
+    })
+
+    it('starts the nomination window at Bucharest midnight on 1 December', () => {
+        assert.equal(
+            nominationWindowStart(december).toISOString(),
+            '2026-11-30T22:00:00.000Z',
+        )
+    })
+
+    it('uses summer time for a June due date', () => {
+        const due = pollDueAt({ year: 2026, month: 6 })
+        // 1 July is EEST (UTC+3)
+        assert.equal(due.toISOString(), '2026-07-01T20:59:00.000Z')
+    })
+
+    it('does not backfill a poll whose due time has already passed', () => {
+        const first = firstEligibleVotingMonth(new Date('2026-12-28T12:00:00.000Z'))
+        assert.deepEqual(first, december)
+        assert.deepEqual(dueVotingMonths(new Date('2026-12-28T12:00:00.000Z'), first), [])
+    })
+
+    it('includes a chart announced on the first day of the next month', () => {
+        const announcedAt = bucharestWallTimeToUtc(2027, 1, 1, 18, 0, 0).getTime()
+        const cutoff = nominationCutoff(december, pollDueAt(december))
+        const selected = selectNominations(
+            [chart({ announcedAt })],
+            december,
+            cutoff,
+            ['Mama Madara#1616115'],
+        )
+        assert.equal(selected.length, 1)
+    })
+
+    it('caps a late run at the end of the first day of the next month', () => {
+        const late = new Date('2027-01-03T12:00:00.000Z')
+        const cutoff = nominationCutoff(december, late)
+        const onSecond = bucharestWallTimeToUtc(2027, 1, 2, 0, 30, 0).getTime()
+        const selected = selectNominations(
+            [chart({ announcedAt: onSecond, url: 'https://example.com/levels/late' })],
+            december,
+            cutoff,
+            [],
+        )
+        assert.equal(selected.length, 0)
+    })
+})
+
+describe('nominations', () => {
+    it('skips the excluded authors and charts outside the window', () => {
+        const cutoff = nominationCutoff(december, pollDueAt(december))
+        const selected = selectNominations(
+            [
+                chart({ author: 'Mama Madara#1616115', url: 'https://example.com/levels/a' }),
+                chart({ author: 'blushing boo#573281', url: 'https://example.com/levels/b' }),
+                chart({
+                    announcedAt: bucharestWallTimeToUtc(2026, 11, 30, 23, 0, 0).getTime(),
+                    url: 'https://example.com/levels/c',
+                }),
+                chart({ url: 'https://example.com/levels/d', name: 'chart-d' }),
+            ],
+            december,
+            cutoff,
+            ['Mama Madara#1616115', 'Blushing Boo#573281'],
+        )
+        assert.deepEqual(
+            selected.map((item) => item.url),
+            ['https://example.com/levels/d'],
+        )
+    })
+
+    it('parses a chart release embed posted by the bot', () => {
+        const parsed = parseChartAnnouncement({
+            authorIsBot: true,
+            createdTimestamp: 1,
+            embeds: [
+                {
+                    title: '🎉 *NEW CHART RELEASE* 🎉',
+                    description:
+                        '### [[12] Song - Artist](https://coconut.sonolus.com/aurora/levels/chart-1)\nBy: ***Charter#1***\n',
+                },
+            ],
+        })
+        assert.equal(parsed?.url, 'https://coconut.sonolus.com/aurora/levels/chart-1')
+        assert.equal(parsed?.author, 'Charter#1')
+        assert.equal(parsed?.title, 'Song')
+        assert.equal(parsed?.artists, 'Artist')
+        assert.equal(parsed?.rating, 12)
+    })
+})
+
+describe('poll shape', () => {
+    it('uses buttons up to 20 answers and a select menu up to 25', () => {
+        assert.equal(votingTypeForCount(0), 'none')
+        assert.equal(votingTypeForCount(20), 'Buttons')
+        assert.equal(votingTypeForCount(21), 'SelectMenu')
+        assert.equal(votingTypeForCount(25), 'SelectMenu')
+        assert.equal(votingTypeForCount(26), 'overflow')
+    })
+
+    it('says so in the link message when the poll uses a select menu', () => {
+        const nominations = Array.from({ length: 21 }, (_, index) =>
+            chart({
+                name: `chart-${index}`,
+                url: `https://example.com/levels/chart-${index}`,
+                title: `Song ${index}`,
+            }),
+        )
+        const messages = buildLinkMessages(december, nominations, 'SelectMenu')
+        assert.match(messages.join('\n'), /select menu/)
+        assert.match(messages.join('\n'), /https:\/\/example.com\/levels\/chart-0/)
+    })
+
+    it('builds an anonymous two-day poll with up to 3 choices', () => {
+        const now = new Date('2027-01-01T21:59:00.000Z')
+        const body = buildPollBody({
+            guildId: '12345678901234567',
+            channelId: '1398304136482656266',
+            votingMonth: december,
+            nominations: [chart({}), chart({ name: 'chart-2', url: 'https://example.com/2' })],
+            votingType: 'Buttons',
+            now,
+        })
+        assert.equal(body.visibility, ANONYMOUS_VISIBILITY)
+        assert.equal(body.maxChoices, 2)
+        assert.equal(body.votingType, 'Buttons')
+        assert.equal(body.endsAt, '2027-01-03T21:59:00.000Z')
+        assert.equal(body.answers.length, 2)
+        assert.equal(body.question, 'Chart of the month: December 2026')
+    })
+})
+
+describe('EasyPoll client dry run', () => {
+    it('posts the poll with the API key and does not call the live API', async () => {
+        const calls = []
+        const fetchImpl = async (url, init) => {
+            calls.push({ url, init })
+            return new Response(JSON.stringify({ id: 'poll-1', messageId: '1', question: 'Q', failed: null }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+            })
+        }
+
+        const created = await createEasyPoll(
+            'test-key',
+            buildPollBody({
+                guildId: '12345678901234567',
+                channelId: '1398304136482656266',
+                votingMonth: december,
+                nominations: [chart({})],
+                votingType: 'Buttons',
+                now: new Date('2027-01-01T21:59:00.000Z'),
+            }),
+            1000,
+            fetchImpl,
+        )
+
+        assert.equal(created.id, 'poll-1')
+        assert.equal(calls.length, 1)
+        assert.equal(calls[0].url, 'https://easypoll.com/api/v1/polls')
+        assert.equal(calls[0].init.headers.Authorization, 'Bearer test-key')
+        const body = JSON.parse(calls[0].init.body)
+        assert.equal(body.visibility, ANONYMOUS_VISIBILITY)
+        assert.equal(body.channelId, '1398304136482656266')
+    })
+
+    it('reuses an existing poll with the same question instead of creating another', async () => {
+        const fetchImpl = async () =>
+            new Response(
+                JSON.stringify({
+                    data: [
+                        {
+                            id: 'existing',
+                            question: 'Chart of the month: December 2026',
+                            channelId: '1398304136482656266',
+                            createdAt: '2027-01-01T21:59:00.000Z',
+                        },
+                    ],
+                }),
+                { status: 200, headers: { 'Content-Type': 'application/json' } },
+            )
+
+        const found = await findGuildPollByQuestion(
+            'test-key',
+            '12345678901234567',
+            '1398304136482656266',
+            'Chart of the month: December 2026',
+            1000,
+            fetchImpl,
+        )
+        assert.equal(found?.id, 'existing')
+    })
+})

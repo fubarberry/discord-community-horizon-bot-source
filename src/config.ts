@@ -16,4 +16,9 @@ export const config = JSON.parse(readFileSync('./config.json', 'utf8')) as {
     apiKey?: string
     tagGroups?: string[][]
     tagSubstitutions?: Record<string, string>
+    chartOfMonth?: {
+        announcementsChannel?: string
+        chartReleasesChannel?: string
+        excludedAuthors?: string[]
+    }
 }

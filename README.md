@@ -14,6 +14,7 @@ A Discord bot designed to share high scores and new level notifications from the
 -   **Cosmetic review posts**: Non-chart submissions include their thumbnail. Backgrounds also include the background image.
 -   **BGM downloads**: `/metadata` provides the BGM as `Song - Artist` with the correct file extension.
 -   **State Tracking**: Remembers the last checked level and replay to avoid duplicate posts.
+-   **Chart of the month**: At 23:59 Europe/Bucharest on the first day of each month, posts links to the previous month's nominated charts in the announcements channel and creates an anonymous EasyPoll. Charts announced in `#chart-releases` from the start of the voting month through that moment are nominated, including charts approved on the first day of the next month. Charts by Mama Madara#1616115 and Blushing Boo#573281 are skipped.
 
 ## Prerequisites
 
@@ -46,6 +47,31 @@ A Discord bot designed to share high scores and new level notifications from the
     *   `leaderboard`: The leaderboard type to track (e.g., `arcade-accuracy`).
     *   `top` (Optional): Number of top records to track (default: 3). If set to 10, any new score entering the top 10 will trigger a notification.
     *   `interval`: Check interval in milliseconds (default: 30000 = 30 seconds).
+    *   `chartOfMonth` (Optional): Channel IDs and excluded authors for the monthly poll. Defaults are the Aurora announcements channel `1398304136482656266`, `#chart-releases` `1398471274917003334`, and the two excluded authors above.
+
+### EasyPoll API key
+
+The monthly poll reads the EasyPoll API key from the environment variable `EASYPOLL_API_KEY`. Do not put the key in `config.json` or commit it.
+
+Create the key at [EasyPoll API Keys](https://easypoll.com/dashboard/@me/api-keys) while signed in as a Discord account that has Manage Server or Administrator on the server. EasyPoll and that account must be able to post in the announcements channel.
+
+The production bot runs under systemd via `./run.sh`. Set the variable on that service, then reload and restart it:
+
+```bash
+sudo systemctl edit <bot-service>
+```
+
+```ini
+[Service]
+Environment=EASYPOLL_API_KEY=your-key-here
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl restart <bot-service>
+```
+
+The bot also needs permission to read message history in `#chart-releases`, so it can collect charts announced before this feature was deployed.
 
 ## Discord Bot Setup
 
@@ -54,7 +80,7 @@ A Discord bot designed to share high scores and new level notifications from the
 3.  Under **Bot**, generate a **Token** and paste it into `config.json`.
 4.  Invite the bot to your server using the **OAuth2** or **Installation** tab.
     *   **Required Scopes**: Ensure `bot` and `applications.commands` are checked so the bot can register slash commands.
-    *   **Required Permissions**: `Send Messages`, `View Channels`, `Embed Links`, and `Use Slash Commands`.
+    *   **Required Permissions**: `Send Messages`, `View Channels`, `Read Message History`, `Embed Links`, and `Use Slash Commands`.
 
 ## Running the Bot
 
@@ -76,3 +102,4 @@ node dist/index.js
 The bot stores its state in the `state/` directory.
 -   `state/replay.json`: Stores the ID of the last checked replay. Lower this number to force the bot to re-check older replays.
 -   `state/levels/`: Stores empty files for each level seen. Delete specific files to force the bot to repost those levels.
+-   `state/chart-of-month.json`: Records chart announcements and the EasyPoll id for each voting month, so a restart cannot create a second poll.
