@@ -47,31 +47,14 @@ A Discord bot designed to share high scores and new level notifications from the
     *   `leaderboard`: The leaderboard type to track (e.g., `arcade-accuracy`).
     *   `top` (Optional): Number of top records to track (default: 3). If set to 10, any new score entering the top 10 will trigger a notification.
     *   `interval`: Check interval in milliseconds (default: 30000 = 30 seconds).
+    *   `easyPollApiKey`: Your EasyPoll API key for the monthly Chart of the month poll. Copy this field from `config.example.json` into `config.json`. Do not commit `config.json`.
     *   `chartOfMonth` (Optional): Channel IDs and excluded authors for the monthly poll. Defaults are the Aurora announcements channel `1398304136482656266`, `#chart-releases` `1398471274917003334`, and the two excluded authors above.
 
 ### EasyPoll API key
 
-The monthly poll reads the EasyPoll API key from the environment variable `EASYPOLL_API_KEY`. Do not put the key in `config.json` or commit it.
+Create the key at [EasyPoll API Keys](https://easypoll.com/dashboard/@me/api-keys) while signed in as a Discord account that has Manage Server or Administrator on the server, then paste it into `easyPollApiKey` in `config.json`. EasyPoll and that account must be able to post in the announcements channel.
 
-Create the key at [EasyPoll API Keys](https://easypoll.com/dashboard/@me/api-keys) while signed in as a Discord account that has Manage Server or Administrator on the server. EasyPoll and that account must be able to post in the announcements channel.
-
-The production bot runs under systemd via `./run.sh`. Set the variable on that service, then reload and restart it:
-
-```bash
-sudo systemctl edit <bot-service>
-```
-
-```ini
-[Service]
-Environment=EASYPOLL_API_KEY=your-key-here
-```
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl restart <bot-service>
-```
-
-The bot also needs permission to read message history in `#chart-releases`, so it can collect charts announced before this feature was deployed.
+The bot also needs permission to read message history in `#chart-releases`, so it can collect charts announced before this feature was deployed. After changing `config.json`, restart the bot.
 
 ## Discord Bot Setup
 

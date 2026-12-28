@@ -21,7 +21,7 @@ import {
     setMonthRecord,
 } from './chartOfMonthState.js'
 import { config } from './config.js'
-import { createEasyPoll, findGuildPollByQuestion, readEasyPollApiKey } from './easypoll.js'
+import { createEasyPoll, findGuildPollByQuestion } from './easypoll.js'
 import { runPeriodic } from './periodic.js'
 import { getChannels } from './utils.js'
 
@@ -32,6 +32,12 @@ const chartReleasesChannelId = () =>
     config.chartOfMonth?.chartReleasesChannel ?? DEFAULT_CHART_RELEASES_CHANNEL
 
 const excludedAuthors = () => config.chartOfMonth?.excludedAuthors ?? DEFAULT_EXCLUDED_AUTHORS
+
+const readEasyPollApiKey = (): string | undefined => {
+    const value = config.easyPollApiKey?.trim()
+    if (!value || value === '...') return undefined
+    return value
+}
 
 const fetchChannelAnnouncements = async (
     client: Client<true>,
@@ -115,7 +121,7 @@ const createPollForMonth = async (client: Client<true>, now: Date) => {
     const apiKey = readEasyPollApiKey()
     if (!apiKey) {
         console.error(
-            '[ChartOfMonth] EASYPOLL_API_KEY is not set. Skipping poll creation until the key is configured.',
+            '[ChartOfMonth] config.easyPollApiKey is not set. Skipping poll creation until the key is configured.',
         )
         return
     }

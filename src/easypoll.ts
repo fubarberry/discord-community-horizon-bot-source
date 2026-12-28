@@ -1,7 +1,6 @@
 import { EasyPollCreateBody } from './chartOfMonthLogic.js'
 
 export const EASYPOLL_API_BASE = 'https://easypoll.com/api/v1'
-export const EASYPOLL_API_KEY_ENV = 'EASYPOLL_API_KEY'
 
 export type EasyPollCreated = {
     id: string
@@ -20,12 +19,6 @@ export type EasyPollListed = {
 type FetchLike = typeof fetch
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
-
-export const readEasyPollApiKey = (): string | undefined => {
-    const value = process.env[EASYPOLL_API_KEY_ENV]?.trim()
-    if (!value) return undefined
-    return value
-}
 
 const requestJson = async <T>(
     apiKey: string,

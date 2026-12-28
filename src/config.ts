@@ -14,6 +14,7 @@ export const config = JSON.parse(readFileSync('./config.json', 'utf8')) as {
     top?: number
     ffprobe?: string
     apiKey?: string
+    easyPollApiKey?: string
     tagGroups?: string[][]
     tagSubstitutions?: Record<string, string>
     chartOfMonth?: {
