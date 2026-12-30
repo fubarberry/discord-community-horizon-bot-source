@@ -13,6 +13,7 @@ A Discord bot designed to share high scores and new level notifications from the
 
 -   **Cosmetic review posts**: Non-chart submissions include their thumbnail. Backgrounds also include the background image.
 -   **BGM downloads**: `/metadata` provides the BGM as `Song - Artist` with the correct file extension.
+-   **Download a chart**: Any Discord user can run `/download-chart` with a chart ID or Coconut/Sonolus chart link. The bot replies with the gzip chart data and the BGM, both named `Song - Artist`, using the same BGM extension detection as `/metadata`.
 -   **State Tracking**: Remembers the last checked level and replay to avoid duplicate posts.
 -   **Chart of the month**: At 23:59 Europe/Bucharest on the first day of each month, posts links to the previous month's nominated charts in the announcements channel and creates an anonymous EasyPoll. Charts announced in `#chart-releases` from the start of the voting month through that moment are nominated, including charts approved on the first day of the next month. Charts by Mama Madara#1616115 and Blushing Boo#573281 are skipped.
 

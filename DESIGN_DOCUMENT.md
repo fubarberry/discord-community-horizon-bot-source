@@ -12,7 +12,7 @@ The **Horizon Bot** is a specialized Discord bot tailored for the Sonolus rhythm
 1. **Automated Chart Announcements**: Polling the Sonolus API for newly published levels, automatically validating and sorting their tags into standard groups, calculating level stats (note count, duration, BPMs), and broadcasting rich visual announcement embeds with custom cover art to Discord channels.
 2. **Review Forum Automation**: Managing community chart review submissions by automatically creating and synchronizing Discord Forum threads for levels undergoing review, fuzzy-matching level authors to Discord server members for mention pings, and archiving threads when charts leave the review queue.
 3. **Replay & Leaderboard Tracking**: Monitoring newly uploaded game replays, evaluating player accuracy down to sub-millisecond precision (Perfect+, accuracy offsets, grade tiers), and posting leaderboard record breaks to replay channels.
-4. **Moderation & Chart Maintenance Commands**: Providing administrative slash commands to probe level media metadata (`/metadata` via `ffprobe`), convert variable bitrate audio to Constant Bitrate (`/fixbitrate` via `ffmpeg`), edit level gameplay parameters (`/change-hp`), update a chart's difficulty rating (`/change-level`), replace a chart's LevelData file (`/change-chart`), batch-standardize chart tags (`/fixtags`), and link Discord accounts to Sonolus profiles (`/link`). Any Discord user can post a new chart with `/upload-chart`; the bot posts with that user's own Sonolus session and starts the existing login flow if they are not signed in. Message context-menu commands **Approve** and **Reject** submit the live Sonolus review actions for charts, skins, backgrounds, SFX, and particles. Administrators can right-click a chart message and use **Vanilla** or **Chocolate** to toggle that tag while keeping the two mutually exclusive. Slash commands that take a level or replay ID also accept a Coconut/Sonolus object link, parsed by the shared helper in `src/objectId.ts`. `/metadata` includes a BGM download named `Song - Artist` with the correct file extension.
+4. **Moderation & Chart Maintenance Commands**: Providing administrative slash commands to probe level media metadata (`/metadata` via `ffprobe`), convert variable bitrate audio to Constant Bitrate (`/fixbitrate` via `ffmpeg`), edit level gameplay parameters (`/change-hp`), update a chart's difficulty rating (`/change-level`), replace a chart's LevelData file (`/change-chart`), batch-standardize chart tags (`/fixtags`), and link Discord accounts to Sonolus profiles (`/link`). Any Discord user can post a new chart with `/upload-chart`; the bot posts with that user's own Sonolus session and starts the existing login flow if they are not signed in. Message context-menu commands **Approve** and **Reject** submit the live Sonolus review actions for charts, skins, backgrounds, SFX, and particles. Administrators can right-click a chart message and use **Vanilla** or **Chocolate** to toggle that tag while keeping the two mutually exclusive. Slash commands that take a level or replay ID also accept a Coconut/Sonolus object link, parsed by the shared helper in `src/objectId.ts`. `/metadata` includes a BGM download named `Song - Artist` with the correct file extension. Any Discord user can download a chart with `/download-chart`; the bot replies with the gzip chart data and the BGM, both named `Song - Artist`, using the same BGM extension detection as `/metadata`.
 
 ---
 
@@ -40,6 +40,7 @@ graph TD
 
     subgraph CommandHandlers ["Command Implementations"]
         Cmd_Meta["src/metadataCommand.ts (/metadata)"]
+        Cmd_Download["src/downloadChartCommand.ts (/download-chart)"]
         Cmd_Bitrate["src/fixBitrateCommand.ts (/fixbitrate)"]
         Cmd_HP["src/changeHpCommand.ts (/change-hp)"]
         Cmd_Level["src/changeLevelCommand.ts (/change-level)"]
@@ -84,6 +85,7 @@ graph TD
 
     DC_Events --> Commands
     Commands --> Cmd_Meta
+    Commands --> Cmd_Download
     Commands --> Cmd_Bitrate
     Commands --> Cmd_HP
     Commands --> Cmd_Level
@@ -145,6 +147,7 @@ graph TD
 │   ├── chartFile.ts          # Validates and prepares Sonolus LevelData attachments
 │   ├── objectId.ts           # Shared parser for numeric IDs, item names, and Coconut/Sonolus links
 │   ├── metadataCommand.ts    # Media probing and entity inspection (/metadata)
+│   ├── downloadChartCommand.ts  # Public chart data and BGM download (/download-chart)
 │   ├── replayCommand.ts      # Replay lookup by ID, user, or Discord ping (/replay)
 │   ├── linkCommand.ts        # Manual Sonolus-to-Discord user account linking (/link)
 │   ├── qrCommand.ts          # Manual Sonolus external session authentication (/qr)
@@ -269,6 +272,11 @@ The tag standardization system cleans up and organizes chart tags:
 - Downloads media resources (Cover, BGM, Preview, Data) into `./tmp/`.
 - Executes `ffprobe` to inspect stream codec, channels, duration, and bitrates.
 - Detects format issues (e.g., OGG containers, Variable Bitrate audio warnings) and extracts BPM changes and offsets from level data.
+
+#### Chart Download (`src/downloadChartCommand.ts`)
+- `/download-chart` is available to any Discord user. Required option: `id` (numeric chart ID or Coconut/Sonolus chart link, parsed by `src/objectId.ts`).
+- Resolves the level from the live server, then downloads the chart data and BGM.
+- Replies with two attachments: gzip chart data named `Song - Artist.gz`, and the BGM named `Song - Artist` with the extension detected the same way as `/metadata` (`src/bgmFile.ts`).
 
 ---
 
