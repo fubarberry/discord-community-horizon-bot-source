@@ -13,6 +13,7 @@ import { changeHpCommand } from './changeHpCommand.js'
 import { changeLevelCommand } from './changeLevelCommand.js'
 import { fetchAllReplaysForLevel, fetchLevelDetails, fetchReplayData } from './client.js'
 import { config } from './config.js'
+import { downloadChartCommand } from './downloadChartCommand.js'
 import { fixBitrateCommand } from './fixBitrateCommand.js'
 import { fixTagsCommand } from './fixTagsCommand.js'
 import {
@@ -48,6 +49,7 @@ export const commands = [
                 .setRequired(true),
         ),
     metadataCommand.data,
+    downloadChartCommand.data,
     linkCommand.data,
     changeHpCommand.data,
     changeLevelCommand.data,
@@ -101,6 +103,8 @@ export const setupInteractionHandler = (client: Client<true>) => {
             await handleChallengeReplays(interaction)
         } else if (interaction.commandName === 'metadata') {
             await metadataCommand.execute(interaction)
+        } else if (interaction.commandName === 'download-chart') {
+            await downloadChartCommand.execute(interaction)
         } else if (interaction.commandName === 'link') {
             await linkCommand.execute(interaction)
         } else if (interaction.commandName === 'change-hp') {

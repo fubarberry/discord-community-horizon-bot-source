@@ -134,6 +134,9 @@ export const bgmDownloadName = (title: string, artists: string, extension: strin
     return `${sanitizeDiscordFilename(`${song} - ${artist}`)}.${extension}`
 }
 
+export const chartDataDownloadName = (title: string, artists: string): string =>
+    bgmDownloadName(title, artists, 'gz')
+
 const fetchContentType = async (url: string): Promise<string | null> => {
     try {
         const response = await fetch(url, {
@@ -199,4 +202,37 @@ export const prepareBgmDelivery = async (
         bytes,
         filename: bgmDownloadName(title, artists, extension),
     }
+}
+
+export type BgmFileResult =
+    | { ok: true; bytes: Buffer; filename: string }
+    | { ok: false; reason: string }
+
+export const prepareBgmFile = async (
+    bgm: Srl | undefined,
+    title: string,
+    artists: string,
+): Promise<BgmFileResult> => {
+    const delivery = await prepareBgmDelivery(bgm, title, artists)
+    if (delivery.mode === 'file') {
+        return { ok: true, bytes: delivery.bytes, filename: delivery.filename }
+    }
+    if (delivery.mode === 'unavailable') {
+        return { ok: false, reason: delivery.reason }
+    }
+
+    const downloaded = await fetchBytes(delivery.url)
+    if (!downloaded) {
+        return { ok: false, reason: `Fetching ${delivery.url} failed` }
+    }
+
+    const bytes = Buffer.from(downloaded)
+    if (bytes.byteLength > DISCORD_ATTACHMENT_LIMIT) {
+        return {
+            ok: false,
+            reason: `BGM is too large to attach in Discord (${Math.ceil(bytes.byteLength / (1024 * 1024))} MB).`,
+        }
+    }
+
+    return { ok: true, bytes, filename: delivery.filename }
 }
