@@ -10,7 +10,7 @@
     "check-lint": "eslint .",
     "check-format": "prettier . --check",
     "build": "tsc -p .",
-    "test": "npm run build && node --test test/chartOfMonth.test.mjs"
+    "test": "npm run build && node --test test/*.test.mjs"
   },
   "dependencies": {
     "discord.js": "^14.21.0"

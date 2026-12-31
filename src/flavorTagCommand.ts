@@ -1,4 +1,4 @@
-import { LevelItem, ServerForm } from '@sonolus/core'
+import { ServerForm } from '@sonolus/core'
 import {
     ApplicationCommandType,
     ContextMenuCommandBuilder,
@@ -9,9 +9,8 @@ import { getOrRequestSession } from './auth.js'
 import {
     ChartTagDef,
     CHOCOLATE_TAG,
+    currentUserTagNames,
     findTagOption,
-    isSystemTag,
-    resolveExistingTagFormName,
     resolveTagFormName,
     VANILLA_TAG,
 } from './chartTags.js'
@@ -51,20 +50,6 @@ const denyIfNotAdmin = async (
 
 const findEditAction = (actions: ServerForm[]): ServerForm | undefined => {
     return actions.find((action) => action.type === 'edit')
-}
-
-const currentUserTagNames = (
-    item: LevelItem,
-    option: NonNullable<ReturnType<typeof findTagOption>>,
-): { ok: true; names: string[] } | { ok: false; error: string } => {
-    const names: string[] = []
-    for (const tag of item.tags) {
-        if (isSystemTag(tag) || !tag.title) continue
-        const resolved = resolveExistingTagFormName(option, tag.title)
-        if (!resolved.ok) return resolved
-        if (!names.includes(resolved.name)) names.push(resolved.name)
-    }
-    return { ok: true, names }
 }
 
 const describeChart = (name: string, title?: string): string => {
@@ -134,7 +119,7 @@ export const handleFlavorTagContextMenu = async (
             return
         }
 
-        const current = currentUserTagNames(details.item, tagsOption)
+        const current = currentUserTagNames(details.item.tags, tagsOption)
         if (!current.ok) {
             await interaction.editReply(current.error)
             return
