@@ -11,6 +11,7 @@ A Discord bot designed to share high scores and new level notifications from the
 -   **Post a chart**: Any Discord user can post a new chart with `/upload-chart`. The bot uses that user's own Sonolus session, and starts the existing login flow if they are not signed in. `description` is required. Optional tag options replace freeform tag entry, and optional `skin`, `background`, `sfx`, `particle`, and `private` fields can link cosmetics and set the chart Private flag.
 -   **Review actions**: Administrators can right-click a submission announcement and use **Approve** or **Reject**. Administrators can also right-click a chart message and use **Vanilla** or **Chocolate** to toggle that tag. The two tags stay mutually exclusive.
 
+-   **Chart review posts**: Chart review thread posts include a short Aurora Eclipse editor link, such as `https://aurora-eclipse-editor.apps.grok.bot/?level=131`. Cosmetic review posts do not.
 -   **Cosmetic review posts**: Non-chart submissions include their thumbnail. Backgrounds also include the background image.
 -   **BGM downloads**: `/metadata` provides the BGM as `Song - Artist` with the correct file extension.
 -   **Download a chart**: Any Discord user can run `/download-chart` with a chart ID or Coconut/Sonolus chart link. The bot replies with the gzip chart data and the BGM, both named `Song - Artist`, using the same BGM extension detection as `/metadata`.

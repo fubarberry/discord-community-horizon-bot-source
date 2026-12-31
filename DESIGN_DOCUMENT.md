@@ -186,6 +186,7 @@ When the bot starts:
 3. For new or re-uploaded levels (hash change):
    - Resolves the author to a Discord user ID using `findDiscordUserBySonolusName` (or `state.getUserLink`).
    - Creates a new thread in each configured `config.reviewChannels` Discord forum.
+   - Includes a short Aurora Eclipse editor link on the chart review post, built from the numeric id in names such as `coconut-aurora-eclipse-131`.
    - Saves thread IDs and data hashes to `state/review_levels/<levelName>`.
 
 #### `updateReplays` Workflow:
