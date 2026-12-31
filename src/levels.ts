@@ -1,5 +1,6 @@
 import { LevelData, LevelItem, ServerItemDetails } from '@sonolus/core'
 import { AttachmentBuilder, Client, EmbedBuilder } from 'discord.js'
+import { chartReviewEditorLine } from './chartEditorLink.js'
 import { DEFAULT_CHART_RELEASES_CHANNEL } from './chartOfMonthLogic.js'
 import { recordChartAnnouncement } from './chartOfMonthState.js'
 import { fetchAllReviewLevels, fetchLevelData, fetchLevelDetails, fetchLevels } from './client.js'
@@ -270,6 +271,11 @@ export const updateReviewLevels = async (client: Client<true>) => {
                     }
                     if (showCombo) {
                         descriptionText += `Max Combo: ${maxCombo}\n`
+                    }
+
+                    const editorLine = chartReviewEditorLine(level.name)
+                    if (editorLine) {
+                        descriptionText += `${editorLine}\n`
                     }
 
                     if (cleanedDescription) {
