@@ -81,10 +81,20 @@ export const findTagOption = (form: ServerForm): ServerMultiOption | undefined =
     return form.options.find(isTagOption)
 }
 
+const INTERNAL_STATUS_TITLES = new Set(['#REVIEWING', '#DRAFT'])
+
+export const isInternalStatusTag = (tag: Tag): boolean => {
+    if (!tag.title) return false
+    if (INTERNAL_STATUS_TITLES.has(tag.title)) return true
+    const localized = localize(tag.title)
+    return localized === 'Reviewing' || localized === 'Draft'
+}
+
 export const isSystemTag = (tag: Tag): boolean => {
     if (!tag.title) return true
     if (tag.icon === 'heartHollow' || tag.icon === 'comment') return true
-    return tag.title.startsWith('##TIME_RELATIVE')
+    if (tag.title.startsWith('##TIME_RELATIVE')) return true
+    return isInternalStatusTag(tag)
 }
 
 const valueMatchesDef = (value: { name: string; title: string }, def: ChartTagDef): boolean => {
@@ -144,6 +154,20 @@ export const resolveExistingTagFormName = (
         ok: false,
         error: `The chart's current tag "${localized || title}" matched more than one server tag.`,
     }
+}
+
+export const currentUserTagNames = (
+    tags: Tag[],
+    option: ServerMultiOption,
+): { ok: true; names: string[] } | { ok: false; error: string } => {
+    const names: string[] = []
+    for (const tag of tags) {
+        if (isSystemTag(tag) || !tag.title) continue
+        const resolved = resolveExistingTagFormName(option, tag.title)
+        if (!resolved.ok) return resolved
+        if (!names.includes(resolved.name)) names.push(resolved.name)
+    }
+    return { ok: true, names }
 }
 
 export const collectUploadChartTags = (

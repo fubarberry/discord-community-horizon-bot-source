@@ -266,7 +266,7 @@ The tag standardization system cleans up and organizes chart tags:
 #### Vanilla and Chocolate tag toggles (`src/flavorTagCommand.ts`)
 - Administrators can right-click a chart message and use **Vanilla** or **Chocolate**. Replies are private to the invoker.
 - The command uses `src/submissionMatch.ts`, including the rule that a kind-qualified URL identifies one submission. It then toggles the chosen tag on that chart. If the other flavor tag is present, it is removed so Vanilla and Chocolate stay mutually exclusive.
-- Current chart tags are remapped to the live edit-form tag option `name` values before submit.
+- Current chart tags are remapped to the live edit-form tag option `name` values before submit. Internal status tags such as `#REVIEWING` and `#DRAFT` are skipped, so Vanilla and Chocolate still work while a chart is in review or still a draft. The chart's other user tags are kept.
 
 #### Media Metadata Probe (`src/metadataCommand.ts`)
 - Downloads media resources (Cover, BGM, Preview, Data) into `./tmp/`.
