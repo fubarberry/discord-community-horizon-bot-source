@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
-    ANONYMOUS_VISIBILITY,
+    REVEAL_AT_END_VISIBILITY,
     bucharestWallTimeToUtc,
     buildLinkMessages,
     buildPollBody,
@@ -163,7 +163,7 @@ describe('poll shape', () => {
         assert.match(messages.join('\n'), /https:\/\/example.com\/levels\/chart-0/)
     })
 
-    it('builds an anonymous two-day poll with up to 3 choices', () => {
+    it('builds a Reveal at End two-day poll with up to 3 choices', () => {
         const now = new Date('2027-01-01T21:59:00.000Z')
         const body = buildPollBody({
             guildId: '12345678901234567',
@@ -173,12 +173,38 @@ describe('poll shape', () => {
             votingType: 'Buttons',
             now,
         })
-        assert.equal(body.visibility, ANONYMOUS_VISIBILITY)
+        assert.equal(body.visibility, REVEAL_AT_END_VISIBILITY)
+        assert.equal(body.visibility, 139810)
         assert.equal(body.maxChoices, 2)
         assert.equal(body.votingType, 'Buttons')
         assert.equal(body.endsAt, '2027-01-03T21:59:00.000Z')
         assert.equal(body.answers.length, 2)
         assert.equal(body.question, 'Chart of the month: December 2026')
+        assert.match(body.description, /Reveal at End/)
+        assert.match(body.description, /hidden until voting closes/)
+    })
+
+    it('allows 3 choices on a Reveal at End poll with five charts', () => {
+        const now = new Date('2027-01-01T21:59:00.000Z')
+        const nominations = ['A', 'B', 'C', 'D', 'E'].map((letter, index) =>
+            chart({
+                name: `chart-${letter}`,
+                title: `Song ${letter}`,
+                url: `https://example.com/levels/chart-${index}`,
+            }),
+        )
+        const body = buildPollBody({
+            guildId: '12345678901234567',
+            channelId: '1398304136482656266',
+            votingMonth: december,
+            nominations,
+            votingType: 'Buttons',
+            now,
+        })
+        assert.equal(body.visibility, 139810)
+        assert.equal(body.maxChoices, 3)
+        assert.equal(body.votingType, 'Buttons')
+        assert.equal(body.answers.length, 5)
     })
 })
 
@@ -212,7 +238,8 @@ describe('EasyPoll client dry run', () => {
         assert.equal(calls[0].url, 'https://easypoll.com/api/v1/polls')
         assert.equal(calls[0].init.headers.Authorization, 'Bearer test-key')
         const body = JSON.parse(calls[0].init.body)
-        assert.equal(body.visibility, ANONYMOUS_VISIBILITY)
+        assert.equal(body.visibility, REVEAL_AT_END_VISIBILITY)
+        assert.equal(body.visibility, 139810)
         assert.equal(body.channelId, '1398304136482656266')
     })
 
