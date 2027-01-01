@@ -6,8 +6,8 @@ export const BUTTON_ANSWER_LIMIT = 20
 export const SELECT_MENU_ANSWER_LIMIT = 25
 export const MAX_CHOICES = 3
 export const POLL_DURATION_MS = 2 * 24 * 60 * 60 * 1000
-/** EasyPoll anonymous poll visibility. See https://easypoll.com/docs/api/poll-visibility/ */
-export const ANONYMOUS_VISIBILITY = 43520
+/** EasyPoll Reveal at End visibility. Hides counts until the poll closes. See https://easypoll.com/docs/api/poll-visibility/ */
+export const REVEAL_AT_END_VISIBILITY = 139810
 export const POLL_DUE_HOUR = 23
 export const POLL_DUE_MINUTE = 59
 
@@ -292,7 +292,7 @@ export const buildLinkMessages = (
 ): string[] => {
     const header = [
         `**Chart of the month — ${monthLabel(votingMonth)}**`,
-        'Vote in the poll below. Each person may pick up to 3 charts. Voting is anonymous and closes after two days.',
+        'Vote in the poll below. Each person may pick up to 3 charts. Results stay hidden until the poll closes after two days.',
     ]
     if (votingType === 'SelectMenu') {
         header.push(
@@ -331,13 +331,13 @@ export const buildPollBody = (input: {
     const maxChoices = Math.min(MAX_CHOICES, names.length)
     const description =
         input.votingType === 'SelectMenu'
-            ? 'Anonymous poll. Pick up to 3 charts from the select menu. Voting closes after two days.'
-            : 'Anonymous poll. Pick up to 3 charts. Voting closes after two days.'
+            ? 'Reveal at End poll. Pick up to 3 charts from the select menu. Results stay hidden until voting closes after two days.'
+            : 'Reveal at End poll. Pick up to 3 charts. Results stay hidden until voting closes after two days.'
 
     return {
         guildId: input.guildId,
         channelId: input.channelId,
-        visibility: ANONYMOUS_VISIBILITY,
+        visibility: REVEAL_AT_END_VISIBILITY,
         votingType: input.votingType,
         question: pollQuestion(input.votingMonth),
         description,
