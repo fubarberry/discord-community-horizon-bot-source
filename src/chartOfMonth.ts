@@ -4,6 +4,7 @@ import {
     buildLinkMessages,
     buildPollBody,
     ChartNomination,
+    chartOfMonthSequencePlan,
     compareVotingMonths,
     DEFAULT_ANNOUNCEMENTS_CHANNEL,
     DEFAULT_CHART_RELEASES_CHANNEL,
@@ -171,6 +172,7 @@ const runVotingMonthSequence = async (
     client: Client<true>,
     now: Date,
     votingMonth: VotingMonth,
+    override = false,
 ): Promise<ChartOfMonthRunResult> => {
     const question = pollQuestion(votingMonth)
     const automaticWillNotBackfill =
@@ -182,7 +184,12 @@ const runVotingMonthSequence = async (
     }
 
     const existing = getMonthRecord(votingMonth)
-    if (existing?.status === 'posted') {
+    const plan = chartOfMonthSequencePlan({
+        status: existing?.status,
+        hasAnnouncementMessages: (existing?.announcementMessageIds?.length ?? 0) > 0,
+        override,
+    })
+    if (plan.blockedAsAlreadyPosted) {
         let chartsFound = 0
         let chartLabels: string[] = []
         try {
@@ -196,8 +203,8 @@ const runVotingMonthSequence = async (
             ...base,
             chartsFound,
             chartLabels,
-            linkMessagePosted: (existing.announcementMessageIds?.length ?? 0) > 0,
-            pollId: existing.pollId,
+            linkMessagePosted: (existing?.announcementMessageIds?.length ?? 0) > 0,
+            pollId: existing?.pollId,
         })
     }
 
@@ -259,13 +266,16 @@ const runVotingMonthSequence = async (
         return emptyResult('error', { ...counted, error })
     }
 
-    let announcementMessageIds = existing?.announcementMessageIds ?? []
+    let announcementMessageIds = plan.postLinkMessages
+        ? []
+        : (existing?.announcementMessageIds ?? [])
     let linkMessagePosted = announcementMessageIds.length > 0
 
     try {
-        if (announcementMessageIds.length === 0) {
+        if (plan.postLinkMessages) {
             setMonthRecord(votingMonth, {
                 status: 'creating',
+                pollId: existing?.pollId,
                 question,
                 updatedAt: new Date().toISOString(),
             })
@@ -274,6 +284,7 @@ const runVotingMonthSequence = async (
             linkMessagePosted = announcementMessageIds.length > 0
             setMonthRecord(votingMonth, {
                 status: 'creating',
+                pollId: existing?.pollId,
                 question,
                 announcementMessageIds,
                 updatedAt: new Date().toISOString(),
@@ -288,16 +299,18 @@ const runVotingMonthSequence = async (
         })
     }
 
-    const recovered = await findGuildPollByQuestion(
-        apiKey,
-        announcementChannel.guildId,
-        announcementsChannelId(),
-        question,
-        config.timeout,
-    ).catch((error: unknown) => {
-        console.warn('[ChartOfMonth] Could not check for an existing EasyPoll:', error)
-        return undefined
-    })
+    const recovered = plan.recoverExistingPoll
+        ? await findGuildPollByQuestion(
+              apiKey,
+              announcementChannel.guildId,
+              announcementsChannelId(),
+              question,
+              config.timeout,
+          ).catch((error: unknown) => {
+              console.warn('[ChartOfMonth] Could not check for an existing EasyPoll:', error)
+              return undefined
+          })
+        : undefined
 
     if (recovered) {
         console.log(`[ChartOfMonth] Found existing poll ${recovered.id} for ${question}.`)
@@ -384,11 +397,12 @@ const createPollForMonth = async (client: Client<true>, now: Date) => {
 export const runChartOfMonthManually = async (
     client: Client<true>,
     now = new Date(),
+    override = false,
 ): Promise<ChartOfMonthRunResult> =>
     withChartOfMonthLock(async () => {
         const votingMonth = votingMonthForManualTrigger(now)
         try {
-            return await runVotingMonthSequence(client, now, votingMonth)
+            return await runVotingMonthSequence(client, now, votingMonth, override)
         } catch (error) {
             console.error('[ChartOfMonth] Manual run failed:', error)
             return emptyResult('error', {

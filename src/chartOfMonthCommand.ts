@@ -1,5 +1,9 @@
-import { CommandInteraction, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js'
+import { CommandInteraction, PermissionFlagsBits } from 'discord.js'
 import { ChartOfMonthRunResult, runChartOfMonthManually } from './chartOfMonth.js'
+import {
+    CHART_OF_MONTH_OVERRIDE_OPTION,
+    chartOfMonthCommandData,
+} from './chartOfMonthCommandData.js'
 import { monthLabel } from './chartOfMonthLogic.js'
 
 const MAX_REPLY_CHARS = 1900
@@ -60,10 +64,7 @@ export const formatChartOfMonthReply = (result: ChartOfMonthRunResult): string =
 }
 
 export const chartOfMonthCommand = {
-    data: new SlashCommandBuilder()
-        .setName('chart-of-the-month')
-        .setDescription('Post chart links and create the Chart of the month EasyPoll')
-        .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+    data: chartOfMonthCommandData,
 
     async execute(interaction: CommandInteraction) {
         if (!interaction.isChatInputCommand()) return
@@ -87,7 +88,8 @@ export const chartOfMonthCommand = {
         await interaction.deferReply({ ephemeral: true })
 
         try {
-            const result = await runChartOfMonthManually(interaction.client)
+            const override = interaction.options.getBoolean(CHART_OF_MONTH_OVERRIDE_OPTION) === true
+            const result = await runChartOfMonthManually(interaction.client, new Date(), override)
             await interaction.editReply(formatChartOfMonthReply(result))
         } catch (error) {
             console.error('[ChartOfMonth] Command failed:', error)
