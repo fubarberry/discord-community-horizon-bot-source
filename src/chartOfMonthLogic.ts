@@ -211,6 +211,38 @@ export const firstEligibleVotingMonth = (now: Date): VotingMonth => {
     return current
 }
 
+export type ChartOfMonthRecordStatus = 'creating' | 'posted' | 'skipped' | 'overflow'
+
+export type ChartOfMonthSequencePlan = {
+    blockedAsAlreadyPosted: boolean
+    postLinkMessages: boolean
+    recoverExistingPoll: boolean
+}
+
+/**
+ * Decide how a Chart of the month run should treat saved state.
+ * `override` ignores a saved poll for that month so an admin can post
+ * the chart list and embed packs and create a new EasyPoll.
+ */
+export const chartOfMonthSequencePlan = (input: {
+    status?: ChartOfMonthRecordStatus
+    hasAnnouncementMessages: boolean
+    override: boolean
+}): ChartOfMonthSequencePlan => {
+    if (!input.override && input.status === 'posted') {
+        return {
+            blockedAsAlreadyPosted: true,
+            postLinkMessages: false,
+            recoverExistingPoll: false,
+        }
+    }
+    return {
+        blockedAsAlreadyPosted: false,
+        postLinkMessages: input.override || !input.hasAnnouncementMessages,
+        recoverExistingPoll: !input.override,
+    }
+}
+
 export const dueVotingMonths = (now: Date, firstEligible: VotingMonth): VotingMonth[] => {
     const due: VotingMonth[] = []
     let month = firstEligible

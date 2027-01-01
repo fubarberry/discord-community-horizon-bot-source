@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { PermissionFlagsBits } from 'discord.js'
 import {
     EMBED_PACK_SIZE,
     REVEAL_AT_END_VISIBILITY,
     bucharestWallTimeToUtc,
     buildLinkMessages,
     buildPollBody,
+    chartOfMonthSequencePlan,
     dueVotingMonths,
     firstEligibleVotingMonth,
     isPollDue,
@@ -17,6 +19,10 @@ import {
     votingMonthForManualTrigger,
     votingTypeForCount,
 } from '../dist/chartOfMonthLogic.js'
+import {
+    CHART_OF_MONTH_OVERRIDE_OPTION,
+    chartOfMonthCommandData,
+} from '../dist/chartOfMonthCommandData.js'
 import { createEasyPoll, findGuildPollByQuestion } from '../dist/easypoll.js'
 
 const december = { year: 2026, month: 12 }
@@ -301,6 +307,64 @@ describe('poll shape', () => {
         assert.equal(body.maxChoices, 3)
         assert.equal(body.votingType, 'Buttons')
         assert.equal(body.answers.length, 5)
+    })
+})
+
+describe('manual override', () => {
+    it('keeps the duplicate guard when override is false and a poll is already saved', () => {
+        assert.deepEqual(
+            chartOfMonthSequencePlan({
+                status: 'posted',
+                hasAnnouncementMessages: true,
+                override: false,
+            }),
+            {
+                blockedAsAlreadyPosted: true,
+                postLinkMessages: false,
+                recoverExistingPoll: false,
+            },
+        )
+    })
+
+    it('posts the chart list and embed packs and creates a new poll when override is true', () => {
+        assert.deepEqual(
+            chartOfMonthSequencePlan({
+                status: 'posted',
+                hasAnnouncementMessages: true,
+                override: true,
+            }),
+            {
+                blockedAsAlreadyPosted: false,
+                postLinkMessages: true,
+                recoverExistingPoll: false,
+            },
+        )
+    })
+
+    it('retries an unfinished month without override by reusing saved link messages', () => {
+        assert.deepEqual(
+            chartOfMonthSequencePlan({
+                status: 'creating',
+                hasAnnouncementMessages: true,
+                override: false,
+            }),
+            {
+                blockedAsAlreadyPosted: false,
+                postLinkMessages: false,
+                recoverExistingPoll: true,
+            },
+        )
+    })
+
+    it('exposes an optional admin override option that defaults to false', () => {
+        const json = chartOfMonthCommandData.toJSON()
+        assert.equal(json.name, 'chart-of-the-month')
+        assert.equal(json.default_member_permissions, String(PermissionFlagsBits.Administrator))
+        const option = json.options?.find((item) => item.name === CHART_OF_MONTH_OVERRIDE_OPTION)
+        assert.equal(CHART_OF_MONTH_OVERRIDE_OPTION, 'override')
+        assert.equal(option?.type, 5)
+        assert.equal(option?.required, false)
+        assert.equal(option?.description.includes('already saved'), true)
     })
 })
 
