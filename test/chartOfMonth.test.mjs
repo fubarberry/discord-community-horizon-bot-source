@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+    EMBED_PACK_SIZE,
     REVEAL_AT_END_VISIBILITY,
     bucharestWallTimeToUtc,
     buildLinkMessages,
@@ -160,7 +161,102 @@ describe('poll shape', () => {
         )
         const messages = buildLinkMessages(december, nominations, 'SelectMenu')
         assert.match(messages.join('\n'), /select menu/)
-        assert.match(messages.join('\n'), /https:\/\/example.com\/levels\/chart-0/)
+        assert.match(messages[0], /<https:\/\/example.com\/levels\/chart-0>/)
+        assert.match(messages[0], /<https:\/\/example.com\/levels\/chart-20>/)
+    })
+
+    it('posts the full chart list with suppressed links, then embed packs of 5', () => {
+        const nominations = Array.from({ length: 15 }, (_, index) =>
+            chart({
+                name: `chart-${index}`,
+                url: `https://example.com/levels/chart-${index}`,
+                title: `Song ${index}`,
+            }),
+        )
+        const messages = buildLinkMessages(december, nominations, 'Buttons')
+        assert.equal(EMBED_PACK_SIZE, 5)
+        assert.equal(messages.length, 4)
+
+        const list = messages[0]
+        assert.match(list, /Chart of the month/)
+        assert.match(list, /Vote in the poll below/)
+        for (let index = 0; index < 15; index++) {
+            assert.match(list, new RegExp(`${index + 1}\\. \\[12\\] Song ${index} - Artist <https://example.com/levels/chart-${index}>`))
+            assert.doesNotMatch(list, new RegExp(`(^|\\n)https://example.com/levels/chart-${index}(\\n|$)`))
+        }
+
+        assert.equal(
+            messages[1],
+            [
+                '1. [12] Song 0 - Artist',
+                'https://example.com/levels/chart-0',
+                '',
+                '2. [12] Song 1 - Artist',
+                'https://example.com/levels/chart-1',
+                '',
+                '3. [12] Song 2 - Artist',
+                'https://example.com/levels/chart-2',
+                '',
+                '4. [12] Song 3 - Artist',
+                'https://example.com/levels/chart-3',
+                '',
+                '5. [12] Song 4 - Artist',
+                'https://example.com/levels/chart-4',
+            ].join('\n'),
+        )
+        assert.match(messages[2], /^6\. \[12\] Song 5 - Artist\nhttps:\/\/example.com\/levels\/chart-5/)
+        assert.match(messages[2], /10\. \[12\] Song 9 - Artist\nhttps:\/\/example.com\/levels\/chart-9$/)
+        assert.match(messages[3], /^11\. \[12\] Song 10 - Artist\nhttps:\/\/example.com\/levels\/chart-10/)
+        assert.match(messages[3], /15\. \[12\] Song 14 - Artist\nhttps:\/\/example.com\/levels\/chart-14$/)
+        assert.equal(messages[2].includes('<https://'), false)
+        assert.equal(messages[3].includes('<https://'), false)
+    })
+
+    it('posts one embed pack when there are 5 or fewer charts', () => {
+        const nominations = Array.from({ length: 5 }, (_, index) =>
+            chart({
+                name: `chart-${index}`,
+                url: `https://example.com/levels/chart-${index}`,
+                title: `Song ${index}`,
+            }),
+        )
+        const messages = buildLinkMessages(december, nominations, 'Buttons')
+        assert.equal(messages.length, 2)
+        assert.match(messages[0], /<https:\/\/example.com\/levels\/chart-4>/)
+        assert.match(messages[1], /https:\/\/example.com\/levels\/chart-0/)
+        assert.match(messages[1], /https:\/\/example.com\/levels\/chart-4/)
+    })
+
+    it('keeps 15 Coconut chart links in one suppressed list message', () => {
+        const nominations = Array.from({ length: 15 }, (_, index) =>
+            chart({
+                name: `coconut-aurora-eclipse-${100 + index}`,
+                title: `A reasonably long song title ${index}`,
+                artists: 'Some Artist Name',
+                url: `https://coconut.sonolus.com/aurora/levels/coconut-aurora-eclipse-${100 + index}`,
+                rating: 28,
+            }),
+        )
+        const messages = buildLinkMessages(december, nominations, 'Buttons')
+        const list = messages[0]
+        assert.ok(list.length <= 2000)
+        for (let index = 0; index < 15; index++) {
+            assert.match(
+                list,
+                new RegExp(
+                    `<https://coconut.sonolus.com/aurora/levels/coconut-aurora-eclipse-${100 + index}>`,
+                ),
+            )
+        }
+        const embedMessages = messages.filter((message) =>
+            /(^|\n)https:\/\/coconut\.sonolus\.com\/aurora\/levels\/coconut-aurora-eclipse-\d+(\n|$)/.test(
+                message,
+            ),
+        )
+        assert.equal(embedMessages.length, 3)
+        assert.match(messages.join('\n'), /Vote in the poll below/)
+        const rawUrls = [...messages.join('\n').matchAll(/(^|\n)(https:\/\/coconut[^\n]+)/g)]
+        assert.equal(rawUrls.length, 15)
     })
 
     it('builds a Reveal at End two-day poll with up to 3 choices', () => {
