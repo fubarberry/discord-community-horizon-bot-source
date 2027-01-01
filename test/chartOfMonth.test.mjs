@@ -183,6 +183,29 @@ describe('poll shape', () => {
         assert.match(body.description, /Reveal at End/)
         assert.match(body.description, /hidden until voting closes/)
     })
+
+    it('allows 3 choices on a Reveal at End poll with five charts', () => {
+        const now = new Date('2027-01-01T21:59:00.000Z')
+        const nominations = ['A', 'B', 'C', 'D', 'E'].map((letter, index) =>
+            chart({
+                name: `chart-${letter}`,
+                title: `Song ${letter}`,
+                url: `https://example.com/levels/chart-${index}`,
+            }),
+        )
+        const body = buildPollBody({
+            guildId: '12345678901234567',
+            channelId: '1398304136482656266',
+            votingMonth: december,
+            nominations,
+            votingType: 'Buttons',
+            now,
+        })
+        assert.equal(body.visibility, 139810)
+        assert.equal(body.maxChoices, 3)
+        assert.equal(body.votingType, 'Buttons')
+        assert.equal(body.answers.length, 5)
+    })
 })
 
 describe('EasyPoll client dry run', () => {
