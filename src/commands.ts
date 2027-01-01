@@ -11,6 +11,7 @@ import {
 import { changeChartCommand } from './changeChartCommand.js'
 import { changeHpCommand } from './changeHpCommand.js'
 import { changeLevelCommand } from './changeLevelCommand.js'
+import { chartOfMonthCommand } from './chartOfMonthCommand.js'
 import { fetchAllReplaysForLevel, fetchLevelDetails, fetchReplayData } from './client.js'
 import { config } from './config.js'
 import { downloadChartCommand } from './downloadChartCommand.js'
@@ -61,6 +62,7 @@ export const commands = [
     fixBitrateCommand.data,
     refreshCommand.data,
     updateCommand.data,
+    chartOfMonthCommand.data,
     approveCommand.data,
     rejectCommand.data,
     vanillaCommand.data,
@@ -127,6 +129,8 @@ export const setupInteractionHandler = (client: Client<true>) => {
             await refreshCommand.execute(interaction)
         } else if (interaction.commandName === 'update') {
             await updateCommand.execute(interaction)
+        } else if (interaction.commandName === 'chart-of-the-month') {
+            await chartOfMonthCommand.execute(interaction)
         }
     })
 }

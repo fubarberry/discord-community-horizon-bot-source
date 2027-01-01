@@ -16,7 +16,7 @@ A Discord bot designed to share high scores and new level notifications from the
 -   **BGM downloads**: `/metadata` provides the BGM as `Song - Artist` with the correct file extension.
 -   **Download a chart**: Any Discord user can run `/download-chart` with a chart ID or Coconut/Sonolus chart link. The bot replies with the gzip chart data and the BGM, both named `Song - Artist`, using the same BGM extension detection as `/metadata`.
 -   **State Tracking**: Remembers the last checked level and replay to avoid duplicate posts.
--   **Chart of the month**: At 23:59 Europe/Bucharest on the first day of each month, posts links to the previous month's nominated charts in the announcements channel and creates an anonymous EasyPoll. Charts announced in `#chart-releases` from the start of the voting month through that moment are nominated, including charts approved on the first day of the next month. Charts by Mama Madara#1616115 and Blushing Boo#573281 are skipped.
+-   **Chart of the month**: At 23:59 Europe/Bucharest on the first day of each month, posts links to the previous month's nominated charts in the announcements channel and creates an anonymous EasyPoll. Charts announced in `#chart-releases` from the start of the voting month through that moment are nominated, including charts approved on the first day of the next month. Charts by Mama Madara#1616115 and Blushing Boo#573281 are skipped. Administrators can run `/chart-of-the-month` to start that same sequence immediately. The reply is private and reports the charts found, whether the link message was posted, the poll id, or the exact error. If a poll for that voting month is already saved, the command does not create a second one.
 
 ## Prerequisites
 
