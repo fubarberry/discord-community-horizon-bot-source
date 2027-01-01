@@ -4,6 +4,9 @@ export const DEFAULT_CHART_RELEASES_CHANNEL = '1398471274917003334'
 export const DEFAULT_EXCLUDED_AUTHORS = ['Mama Madara#1616115', 'Blushing Boo#573281']
 export const BUTTON_ANSWER_LIMIT = 20
 export const SELECT_MENU_ANSWER_LIMIT = 25
+/** Discord unfurls at most 5 links in one message. */
+export const EMBED_PACK_SIZE = 5
+const DISCORD_MESSAGE_LIMIT = 2000
 export const MAX_CHOICES = 3
 export const POLL_DURATION_MS = 2 * 24 * 60 * 60 * 1000
 /** EasyPoll Reveal at End visibility. Hides counts until the poll closes. See https://easypoll.com/docs/api/poll-visibility/ */
@@ -285,37 +288,81 @@ export const uniqueAnswerNames = (nominations: ChartNomination[]): string[] => {
     })
 }
 
-export const buildLinkMessages = (
-    votingMonth: VotingMonth,
-    nominations: ChartNomination[],
-    votingType: PollVotingType,
-): string[] => {
-    const header = [
-        `**Chart of the month — ${monthLabel(votingMonth)}**`,
-        'Vote in the poll below. Each person may pick up to 3 charts. Results stay hidden until the poll closes after two days.',
-    ]
-    if (votingType === 'SelectMenu') {
-        header.push(
-            'This month has more than 20 charts, so the poll uses a select menu instead of buttons.',
-        )
-    }
-
-    const lines = nominations.map(
-        (nomination, index) => `${index + 1}. [${answerName(nomination)}](${nomination.url})`,
-    )
-
+const packMessages = (blocks: string[], separator: string): string[] => {
     const messages: string[] = []
-    let current = header.join('\n')
-    for (const line of lines) {
-        const next = `${current}\n${line}`
-        if (next.length > 2000) {
+    let current = ''
+    for (const block of blocks) {
+        if (!current) {
+            current = block
+            continue
+        }
+        const next = `${current}${separator}${block}`
+        if (next.length > DISCORD_MESSAGE_LIMIT) {
             messages.push(current)
-            current = line
+            current = block
         } else {
             current = next
         }
     }
     if (current) messages.push(current)
+    return messages
+}
+
+export const buildLinkMessages = (
+    votingMonth: VotingMonth,
+    nominations: ChartNomination[],
+    votingType: PollVotingType,
+): string[] => {
+    const title = `**Chart of the month — ${monthLabel(votingMonth)}**`
+    const notes = [
+        'Vote in the poll below. Each person may pick up to 3 charts. Results stay hidden until the poll closes after two days.',
+    ]
+    if (votingType === 'SelectMenu') {
+        notes.push(
+            'This month has more than 20 charts, so the poll uses a select menu instead of buttons.',
+        )
+    }
+
+    const listLines = nominations.map(
+        (nomination, index) => `${index + 1}. ${answerName(nomination)} <${nomination.url}>`,
+    )
+    const titledList = [title, ...listLines].join('\n')
+    const fullList = [title, ...notes, ...listLines].join('\n')
+
+    const messages: string[] = []
+    let notesPending = notes.join('\n')
+    if (fullList.length <= DISCORD_MESSAGE_LIMIT) {
+        messages.push(fullList)
+        notesPending = ''
+    } else if (titledList.length <= DISCORD_MESSAGE_LIMIT) {
+        messages.push(titledList)
+    } else {
+        messages.push(...packMessages([title, ...notes, ...listLines], '\n'))
+        notesPending = ''
+    }
+
+    let firstPack = true
+    for (let start = 0; start < nominations.length; start += EMBED_PACK_SIZE) {
+        const pack = nominations.slice(start, start + EMBED_PACK_SIZE)
+        const packBlocks = pack.map((nomination, offset) => {
+            const index = start + offset
+            return `${index + 1}. ${answerName(nomination)}\n${nomination.url}`
+        })
+        if (firstPack && notesPending) {
+            const withNotes = [notesPending, packBlocks.join('\n\n')].join('\n\n')
+            if (withNotes.length <= DISCORD_MESSAGE_LIMIT) {
+                messages.push(withNotes)
+                notesPending = ''
+                firstPack = false
+                continue
+            }
+            messages.push(notesPending)
+            notesPending = ''
+        }
+        messages.push(...packMessages(packBlocks, '\n\n'))
+        firstPack = false
+    }
+
     return messages
 }
 
