@@ -13,6 +13,7 @@ import {
     parseChartAnnouncement,
     pollDueAt,
     selectNominations,
+    votingMonthForManualTrigger,
     votingTypeForCount,
 } from '../dist/chartOfMonthLogic.js'
 import { createEasyPoll, findGuildPollByQuestion } from '../dist/easypoll.js'
@@ -56,6 +57,19 @@ describe('Bucharest schedule', () => {
         const first = firstEligibleVotingMonth(new Date('2026-12-28T12:00:00.000Z'))
         assert.deepEqual(first, december)
         assert.deepEqual(dueVotingMonths(new Date('2026-12-28T12:00:00.000Z'), first), [])
+    })
+
+    it('does not backfill December if state is first created after 23:59 on 1 January 2027', () => {
+        const first = firstEligibleVotingMonth(new Date('2027-01-01T22:03:00.000Z'))
+        assert.deepEqual(first, { year: 2027, month: 1 })
+        assert.deepEqual(dueVotingMonths(new Date('2027-01-01T22:03:00.000Z'), first), [])
+    })
+
+    it('points a manual trigger on 2 January 2027 at the December voting month', () => {
+        assert.deepEqual(
+            votingMonthForManualTrigger(new Date('2027-01-01T22:03:00.000Z')),
+            december,
+        )
     })
 
     it('includes a chart announced on the first day of the next month', () => {

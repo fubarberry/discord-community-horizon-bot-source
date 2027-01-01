@@ -190,6 +190,14 @@ export const currentBucharestMonth = (now: Date): VotingMonth => {
 }
 
 /**
+ * Voting month a manual trigger should run.
+ * The poll for month M is due at 23:59 on the 1st of month M+1, so the
+ * current Bucharest month's predecessor is the poll that just ran or is next.
+ */
+export const votingMonthForManualTrigger = (now: Date): VotingMonth =>
+    addMonths(currentBucharestMonth(now), -1)
+
+/**
  * First voting month this install should handle.
  * A poll whose due time has already passed is not backfilled.
  */

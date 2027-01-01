@@ -1,8 +1,10 @@
 import { Client } from 'discord.js'
 import {
+    answerName,
     buildLinkMessages,
     buildPollBody,
     ChartNomination,
+    compareVotingMonths,
     DEFAULT_ANNOUNCEMENTS_CHANNEL,
     DEFAULT_CHART_RELEASES_CHANNEL,
     DEFAULT_EXCLUDED_AUTHORS,
@@ -12,6 +14,8 @@ import {
     parseChartAnnouncement,
     pollQuestion,
     selectNominations,
+    VotingMonth,
+    votingMonthForManualTrigger,
     votingTypeForCount,
 } from './chartOfMonthLogic.js'
 import {
@@ -24,6 +28,26 @@ import { config } from './config.js'
 import { createEasyPoll, findGuildPollByQuestion } from './easypoll.js'
 import { runPeriodic } from './periodic.js'
 import { getChannels } from './utils.js'
+
+export type ChartOfMonthRunResult = {
+    votingMonth?: VotingMonth
+    question?: string
+    outcome:
+        | 'posted'
+        | 'already_posted'
+        | 'recovered'
+        | 'skipped'
+        | 'overflow'
+        | 'missing_key'
+        | 'error'
+        | 'nothing_due'
+    chartsFound: number
+    chartLabels: string[]
+    linkMessagePosted: boolean
+    pollId?: string
+    error?: string
+    automaticWillNotBackfill: boolean
+}
 
 const announcementsChannelId = () =>
     config.chartOfMonth?.announcementsChannel ?? DEFAULT_ANNOUNCEMENTS_CHANNEL
@@ -38,6 +62,32 @@ const readEasyPollApiKey = (): string | undefined => {
     if (!value || value === '...') return undefined
     return value
 }
+
+const errorText = (error: unknown): string =>
+    error instanceof Error ? error.message : String(error)
+
+let runChain: Promise<unknown> = Promise.resolve()
+
+const withChartOfMonthLock = async <T>(fn: () => Promise<T>): Promise<T> => {
+    const run = runChain.then(fn, fn)
+    runChain = run.then(
+        () => undefined,
+        () => undefined,
+    )
+    return run
+}
+
+const emptyResult = (
+    outcome: ChartOfMonthRunResult['outcome'],
+    extra: Partial<ChartOfMonthRunResult> = {},
+): ChartOfMonthRunResult => ({
+    outcome,
+    chartsFound: 0,
+    chartLabels: [],
+    linkMessagePosted: false,
+    automaticWillNotBackfill: false,
+    ...extra,
+})
 
 const fetchChannelAnnouncements = async (
     client: Client<true>,
@@ -100,72 +150,101 @@ const postLinkMessages = async (client: Client<true>, messages: string[]): Promi
     return ids
 }
 
-const createPollForMonth = async (client: Client<true>, now: Date) => {
-    const state = getChartOfMonthState()
-    const due = dueVotingMonths(now, state.firstEligible)
-    const votingMonth = due.find((month) => {
-        const record = getMonthRecord(month)
-        return !record || record.status === 'creating'
-    })
-    if (!votingMonth) return
-
-    const existing = getMonthRecord(votingMonth)
-    if (
-        existing?.status === 'posted' ||
-        existing?.status === 'skipped' ||
-        existing?.status === 'overflow'
-    ) {
-        return
-    }
-
-    const apiKey = readEasyPollApiKey()
-    if (!apiKey) {
-        console.error(
-            '[ChartOfMonth] config.easyPollApiKey is not set. Skipping poll creation until the key is configured.',
-        )
-        return
-    }
-
+const collectNominations = async (
+    client: Client<true>,
+    votingMonth: VotingMonth,
+    now: Date,
+): Promise<ChartNomination[]> => {
     const windowStart = nominationWindowStart(votingMonth)
     const cutoff = nominationCutoff(votingMonth, now)
-
-    let history: ChartNomination[] = []
-    try {
-        history = await fetchChannelAnnouncements(client, windowStart)
-        if (history.length > 0) mergeAnnouncements(history)
-    } catch (error) {
-        console.error('[ChartOfMonth] Failed to read chart release announcements:', error)
-        return
-    }
-
-    const nominations = selectNominations(
+    const history = await fetchChannelAnnouncements(client, windowStart)
+    if (history.length > 0) mergeAnnouncements(history)
+    return selectNominations(
         [...getChartOfMonthState().announcements, ...history],
         votingMonth,
         cutoff,
         excludedAuthors(),
     )
+}
+
+const runVotingMonthSequence = async (
+    client: Client<true>,
+    now: Date,
+    votingMonth: VotingMonth,
+): Promise<ChartOfMonthRunResult> => {
+    const question = pollQuestion(votingMonth)
+    const automaticWillNotBackfill =
+        compareVotingMonths(getChartOfMonthState().firstEligible, votingMonth) > 0
+    const base = {
+        votingMonth,
+        question,
+        automaticWillNotBackfill,
+    }
+
+    const existing = getMonthRecord(votingMonth)
+    if (existing?.status === 'posted') {
+        let chartsFound = 0
+        let chartLabels: string[] = []
+        try {
+            const nominations = await collectNominations(client, votingMonth, now)
+            chartsFound = nominations.length
+            chartLabels = nominations.map((nomination) => answerName(nomination))
+        } catch (error) {
+            console.error('[ChartOfMonth] Failed to read chart release announcements:', error)
+        }
+        return emptyResult('already_posted', {
+            ...base,
+            chartsFound,
+            chartLabels,
+            linkMessagePosted: (existing.announcementMessageIds?.length ?? 0) > 0,
+            pollId: existing.pollId,
+        })
+    }
+
+    const apiKey = readEasyPollApiKey()
+    if (!apiKey) {
+        const error =
+            'config.easyPollApiKey is not set. Skipping poll creation until the key is configured.'
+        console.error(`[ChartOfMonth] ${error}`)
+        return emptyResult('missing_key', { ...base, error })
+    }
+
+    let nominations: ChartNomination[]
+    try {
+        nominations = await collectNominations(client, votingMonth, now)
+    } catch (error) {
+        console.error('[ChartOfMonth] Failed to read chart release announcements:', error)
+        return emptyResult('error', {
+            ...base,
+            error: `Failed to read chart release announcements: ${errorText(error)}`,
+        })
+    }
+
+    const chartLabels = nominations.map((nomination) => answerName(nomination))
     const votingType = votingTypeForCount(nominations.length)
+    const counted = {
+        ...base,
+        chartsFound: nominations.length,
+        chartLabels,
+    }
 
     if (votingType === 'none') {
-        console.log(
-            `[ChartOfMonth] No eligible charts for ${pollQuestion(votingMonth)}. Not opening a poll.`,
-        )
+        console.log(`[ChartOfMonth] No eligible charts for ${question}. Not opening a poll.`)
         setMonthRecord(votingMonth, {
             status: 'skipped',
             updatedAt: new Date().toISOString(),
         })
-        return
+        return emptyResult('skipped', counted)
     }
 
     if (votingType === 'overflow') {
-        console.error(
-            `[ChartOfMonth] ${nominations.length} eligible charts for ${pollQuestion(votingMonth)}. EasyPoll select menus allow at most 25 answers, so no poll was created.`,
-        )
+        const error = `${nominations.length} eligible charts for ${question}. EasyPoll select menus allow at most 25 answers, so no poll was created.`
+        console.error(`[ChartOfMonth] ${error}`)
         setMonthRecord(votingMonth, {
             status: 'overflow',
             updatedAt: new Date().toISOString(),
         })
-        return
+        return emptyResult('overflow', { ...counted, error })
     }
 
     const announcements = await getChannels(client, [announcementsChannelId()])
@@ -175,26 +254,37 @@ const createPollForMonth = async (client: Client<true>, now: Date) => {
         !('guildId' in announcementChannel) ||
         !announcementChannel.guildId
     ) {
-        console.error('[ChartOfMonth] Could not resolve the announcements channel guild.')
-        return
+        const error = 'Could not resolve the announcements channel guild.'
+        console.error(`[ChartOfMonth] ${error}`)
+        return emptyResult('error', { ...counted, error })
     }
 
-    const question = pollQuestion(votingMonth)
     let announcementMessageIds = existing?.announcementMessageIds ?? []
+    let linkMessagePosted = announcementMessageIds.length > 0
 
-    if (announcementMessageIds.length === 0) {
-        setMonthRecord(votingMonth, {
-            status: 'creating',
-            question,
-            updatedAt: new Date().toISOString(),
-        })
-        const linkMessages = buildLinkMessages(votingMonth, nominations, votingType)
-        announcementMessageIds = await postLinkMessages(client, linkMessages)
-        setMonthRecord(votingMonth, {
-            status: 'creating',
-            question,
-            announcementMessageIds,
-            updatedAt: new Date().toISOString(),
+    try {
+        if (announcementMessageIds.length === 0) {
+            setMonthRecord(votingMonth, {
+                status: 'creating',
+                question,
+                updatedAt: new Date().toISOString(),
+            })
+            const linkMessages = buildLinkMessages(votingMonth, nominations, votingType)
+            announcementMessageIds = await postLinkMessages(client, linkMessages)
+            linkMessagePosted = announcementMessageIds.length > 0
+            setMonthRecord(votingMonth, {
+                status: 'creating',
+                question,
+                announcementMessageIds,
+                updatedAt: new Date().toISOString(),
+            })
+        }
+    } catch (error) {
+        console.error('[ChartOfMonth] Failed to post the chart link message:', error)
+        return emptyResult('error', {
+            ...counted,
+            linkMessagePosted,
+            error: `Failed to post the chart link message: ${errorText(error)}`,
         })
     }
 
@@ -218,7 +308,11 @@ const createPollForMonth = async (client: Client<true>, now: Date) => {
             announcementMessageIds,
             updatedAt: new Date().toISOString(),
         })
-        return
+        return emptyResult('recovered', {
+            ...counted,
+            linkMessagePosted,
+            pollId: recovered.id,
+        })
     }
 
     const body = buildPollBody({
@@ -244,17 +338,74 @@ const createPollForMonth = async (client: Client<true>, now: Date) => {
             console.error(
                 `[ChartOfMonth] EasyPoll reported a publish failure for ${created.id}: ${created.failed}`,
             )
+            return emptyResult('error', {
+                ...counted,
+                linkMessagePosted,
+                pollId: created.id,
+                error: `EasyPoll reported a publish failure for ${created.id}: ${created.failed}`,
+            })
         }
+        return emptyResult('posted', {
+            ...counted,
+            linkMessagePosted,
+            pollId: created.id,
+        })
     } catch (error) {
         console.error(`[ChartOfMonth] Failed to create the EasyPoll for ${question}:`, error)
+        return emptyResult('error', {
+            ...counted,
+            linkMessagePosted,
+            error: `Failed to create the EasyPoll for ${question}: ${errorText(error)}`,
+        })
     }
 }
+
+const createPollForMonth = async (client: Client<true>, now: Date) => {
+    const state = getChartOfMonthState()
+    const due = dueVotingMonths(now, state.firstEligible)
+    const votingMonth = due.find((month) => {
+        const record = getMonthRecord(month)
+        return !record || record.status === 'creating'
+    })
+    if (!votingMonth) return
+
+    const existing = getMonthRecord(votingMonth)
+    if (
+        existing?.status === 'posted' ||
+        existing?.status === 'skipped' ||
+        existing?.status === 'overflow'
+    ) {
+        return
+    }
+
+    await runVotingMonthSequence(client, now, votingMonth)
+}
+
+export const runChartOfMonthManually = async (
+    client: Client<true>,
+    now = new Date(),
+): Promise<ChartOfMonthRunResult> =>
+    withChartOfMonthLock(async () => {
+        const votingMonth = votingMonthForManualTrigger(now)
+        try {
+            return await runVotingMonthSequence(client, now, votingMonth)
+        } catch (error) {
+            console.error('[ChartOfMonth] Manual run failed:', error)
+            return emptyResult('error', {
+                votingMonth,
+                question: pollQuestion(votingMonth),
+                error: errorText(error),
+            })
+        }
+    })
 
 export const updateChartOfMonth = async (client: Client<true>) => {
     await runPeriodic('chart-of-month', config.interval, async () => {
         console.log('[ChartOfMonth] Checking whether the monthly poll is due...')
         try {
-            await createPollForMonth(client, new Date())
+            await withChartOfMonthLock(async () => {
+                await createPollForMonth(client, new Date())
+            })
         } catch (error) {
             console.error('[ChartOfMonth] Check failed:', error)
         }
